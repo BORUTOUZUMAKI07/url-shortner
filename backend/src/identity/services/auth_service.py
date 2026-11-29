@@ -509,13 +509,23 @@ class AuthService:
             )
             return
         reset_token = create_password_reset_token(user.email, user.password_hash)
-        await EmailService.send_password_reset(email, reset_token)
+        delivered = await EmailService.send_password_reset(email, reset_token)
         await self._audit.log(
             actor_id=user.id,
             action="password_reset_requested",
             resource_type="user",
             resource_id=user.id,
+            after={"delivered": delivered},
         )
+        if not delivered:
+            # Still a generic 200 to the caller (no existence oracle), but the
+            # failure is now auditable instead of silently looking like success.
+            await self._audit.log(
+                actor_id=user.id,
+                action="password_reset_delivery_failed",
+                resource_type="user",
+                resource_id=user.id,
+            )
 
     async def reset_password(self, token: str, new_password: str) -> None:
         token_payload = decode_token(token)

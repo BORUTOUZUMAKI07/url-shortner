@@ -40,7 +40,7 @@ export default function ForgotPasswordPage() {
       <div className="relative z-10 w-full max-w-sm space-y-4 rounded-xl border border-stone-200 bg-white/80 p-8 shadow-lg backdrop-blur-sm">
         <h1 className="text-center text-2xl font-heading font-semibold tracking-tight text-stone-900">Forgot Password</h1>
         {sent ? (
-          <p className="text-center text-sm text-green-600">If that email exists, a reset link has been sent.</p>
+          <p className="text-center text-sm text-green-600">If that email exists, a password reset has been requested.</p>
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {error && <p className="text-center text-sm text-red-600">{error}</p>}

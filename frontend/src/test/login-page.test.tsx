@@ -1,14 +1,21 @@
-import { describe, it, expect, vi } from "vitest"
+import { beforeEach, describe, it, expect, vi } from "vitest"
 import { fireEvent, render, screen, waitFor } from "@/test/test-utils"
 import LoginPage from "@/app/login/page"
 import { server } from "@/test/mocks/server"
 import { http, HttpResponse, delay } from "msw"
 
+const params = vi.hoisted(() => ({ value: new URLSearchParams() }))
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => params.value,
   usePathname: () => "/login",
 }))
+
+beforeEach(() => {
+  params.value = new URLSearchParams()
+  sessionStorage.clear()
+})
 
 const API = process.env.NEXT_PUBLIC_API_URL || "/api/v1"
 
@@ -114,5 +121,24 @@ describe("LoginPage password visibility", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show password" }))
     expect(password.value).toBe("s3cret")
     expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true")
+  })
+})
+
+describe("LoginPage invite handoff", () => {
+  it("carries invite_token into the registration link", () => {
+    params.value = new URLSearchParams("invite_token=invite-123")
+    render(<LoginPage />)
+    expect(screen.getByRole("link", { name: "No account?" })).toHaveAttribute(
+      "href", "/register?invite_token=invite-123"
+    )
+  })
+
+  it("remembers the deep link when the proxy bounced an invite here", async () => {
+    params.value = new URLSearchParams("redirect=/workspaces?invite_token=abc")
+    render(<LoginPage />)
+    await waitFor(() => {
+      expect(sessionStorage.getItem("invite_token")).toBe("abc")
+      expect(sessionStorage.getItem("redirect_after_login")).toBe("/workspaces?invite_token=abc")
+    })
   })
 })

@@ -24,6 +24,7 @@ from src.identity.schemas.user import (
     VerifyEmailRequest,
 )
 from src.identity.services.auth_service import AuthService
+from src.identity.services.email_service import EmailService
 from src.identity.services.sso import SSOProviderRegistry
 from src.shared.core.client_ip import get_client_ip
 from src.shared.core.config import settings
@@ -35,6 +36,7 @@ from src.shared.core.deps import (
 )
 from src.shared.core.redis import check_rate_limit, rate_limit_headers, redis_client
 from src.shared.core.security import create_access_token, decode_token
+from src.shared.errors import ServiceUnavailableError
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -168,8 +170,16 @@ async def forgot_password(
     svc: AuthService = Depends(get_auth_service),
 ):
     await _enforce_auth_rate_limit(request, "forgot_password")
+    # Checked before any account lookup: an unconfigured mail server is a 503
+    # for *every* address, so the status code cannot reveal whether an account
+    # exists. The old code returned "link has been sent" even when no mail
+    # could ever be delivered.
+    if not EmailService.is_configured():
+        raise ServiceUnavailableError(
+            "Email delivery is not configured on this server. Contact an administrator."
+        )
     await svc.forgot_password(payload.email)
-    return {"detail": "If the email exists, a password reset link has been sent"}
+    return {"detail": "If the email exists, a password reset has been requested"}
 
 
 @router.post("/reset-password",

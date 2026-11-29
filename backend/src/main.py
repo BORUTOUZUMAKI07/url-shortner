@@ -32,6 +32,7 @@ from src.analytics.routes import analytics, audit_logs
 from src.analytics.workers.aggregation_worker import start_worker as start_aggregation_worker
 from src.analytics.workers.analytics_worker import consume_url_clicked_events
 from src.identity.routes import api_keys, auth, profile
+from src.identity.services.email_service import EmailService
 from src.links.routes import bulk, favorites, folders, redirect, tags, urls
 from src.shared import get_logger, setup_logging
 from src.shared.core.config import settings
@@ -127,6 +128,11 @@ def create_app(lifespan_override=None):
                 "database": db_ok,
                 "redis": redis_ok,
                 "kafka": kafka_module.producer is not None,
+                # A missing SMTP value is a production misconfiguration that
+                # used to be invisible: password resets and invites accepted
+                # the request and silently delivered nothing. Expose it here
+                # so the deploy check can prove mail is actually configured.
+                "email_configured": EmailService.is_configured(),
             },
         )
 

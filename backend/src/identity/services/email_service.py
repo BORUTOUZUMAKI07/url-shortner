@@ -36,7 +36,7 @@ class EmailService:
         )
 
     @classmethod
-    async def send_verification_email(cls, email: str, token: str) -> None:
+    async def send_verification_email(cls, email: str, token: str) -> bool:
         verify_url = f"{settings.FRONTEND_URL or 'http://localhost:3000'}/verify-email?token={token}"
         subject = "Verify your email — LinkForge"
         html = f"""
@@ -45,10 +45,10 @@ class EmailService:
         <p><a href="{verify_url}">{verify_url}</a></p>
         <p>This link expires in 24 hours.</p>
         """
-        await cls._send(email, subject, html)
+        return await cls._send(email, subject, html)
 
     @classmethod
-    async def send_password_reset(cls, email: str, token: str) -> None:
+    async def send_password_reset(cls, email: str, token: str) -> bool:
         reset_url = f"{settings.FRONTEND_URL or 'http://localhost:3000'}/reset-password?token={token}"
         subject = "Reset your password — LinkForge"
         html = f"""
@@ -58,10 +58,10 @@ class EmailService:
         <p>This link expires in 1 hour.</p>
         <p>If you didn't request this, you can safely ignore this email.</p>
         """
-        await cls._send(email, subject, html)
+        return await cls._send(email, subject, html)
 
     @classmethod
-    async def send_invite_email(cls, workspace_name: str, role: str, email: str, token: str) -> None:
+    async def send_invite_email(cls, workspace_name: str, role: str, email: str, token: str) -> bool:
         accept_url = f"{settings.FRONTEND_URL or 'http://localhost:3000'}/workspaces?invite_token={token}"
         subject = f"You've been invited to {workspace_name} — LinkForge"
         html = f"""
@@ -71,19 +71,25 @@ class EmailService:
         <p>Or copy this link: {accept_url}</p>
         <p>This invitation expires in 7 days.</p>
         """
-        await cls._send(email, subject, html)
+        return await cls._send(email, subject, html)
 
     @classmethod
-    async def _send(cls, to_email: str, subject: str, html: str) -> None:
+    async def _send(cls, to_email: str, subject: str, html: str) -> bool:
+        """Return True only when an SMTP server accepted the message.
+
+        Callers used to treat "no exception" as "delivered" because both the
+        unconfigured branch and every smtplib error were swallowed. That made
+        "reset link sent" and "invitation sent" a lie whenever mail was broken.
+        """
         logger = get_logger("email")
         if not cls.is_configured():
             logger.info(f"[EMAIL] Would send email to {to_email}: {subject}")
-            return
+            return False
         try:
-            await asyncio.wait_for(
+            return bool(await asyncio.wait_for(
                 asyncio.to_thread(cls._send_sync, to_email, subject, html, logger),
                 timeout=cls.SMTP_TIMEOUT_SECONDS,
-            )
+            ))
         except TimeoutError:
             # Without this, smtplib.SMTP() blocks forever on an unreachable or
             # stalling server, the request never completes, and the UI sits on
@@ -92,9 +98,10 @@ class EmailService:
                 f"[EMAIL] Timed out after {cls.SMTP_TIMEOUT_SECONDS}s sending "
                 f"to {to_email} via {cls.SMTP_HOST}:{cls.SMTP_PORT}"
             )
+            return False
 
     @classmethod
-    def _send_sync(cls, to_email: str, subject: str, html: str, logger) -> None:
+    def _send_sync(cls, to_email: str, subject: str, html: str, logger) -> bool:
         try:
             msg = MIMEMultipart("alternative")
             msg["From"] = f"{cls.FROM_NAME} <{cls.FROM_EMAIL}>"
@@ -110,9 +117,10 @@ class EmailService:
                 server.login(cls.SMTP_USER, cls.SMTP_PASSWORD)
                 server.sendmail(cls.FROM_EMAIL, [to_email], msg.as_string())
             logger.info(f"Email sent to {to_email}: {subject}")
+            return True
         except Exception as e:
-            # Swallowed, as before - callers treat a failed mail as "sent" so we
-            # never disclose whether an address exists. But the timeout means the
-            # failure now arrives at a known time and is logged, instead of the
-            # request hanging open forever.
+            # Report the failure instead of pretending it succeeded. The
+            # timeout means it arrives at a known time and is logged, rather
+            # than leaving the request hanging open forever.
             logger.error(f"Failed to send email to {to_email}: {type(e).__name__}: {e}")
+            return False

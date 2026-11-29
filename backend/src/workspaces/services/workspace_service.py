@@ -19,6 +19,7 @@ from src.shared.errors import (
     OnlyAdminCanInvite,
     OnlyOwnerCanChangeRoles,
     PendingInviteExists,
+    ServiceUnavailableError,
     WorkspaceNotFound,
 )
 from src.webhooks.services.webhook_service import WebhookService
@@ -86,6 +87,13 @@ class WorkspaceService:
                 raise CannotInviteOwner()
             if await self.member_repo.is_member(workspace_id, user.id):
                 raise AlreadyMember()
+        # Fail before creating anything if no mail can be delivered. A pending
+        # row nobody was told about would block re-inviting this address for
+        # seven days, and the old code still returned 201 "Invitation sent".
+        if not EmailService.is_configured():
+            raise ServiceUnavailableError(
+                "Email delivery is not configured on this server. Contact an administrator."
+            )
         token = secrets.token_urlsafe(32)
         expires_at = datetime.now(timezone.utc) + timedelta(days=7)
         invite = await self.invite_repo.create(
@@ -98,11 +106,24 @@ class WorkspaceService:
             workspace_id=workspace_id,
         )
 
+        delivered = await EmailService.send_invite_email(ws.name, role, email, token)
+        if not delivered:
+            # SMTP accepted the connection but refused the message (or timed
+            # out). Cancel the pending invite so the address can be retried,
+            # record the failure, and never claim the invitation was sent.
+            await self.invite_repo.cancel(invite.id)
+            await self.audit.log(
+                actor_id=invited_by, action="invite_delivery_failed",
+                resource_type="workspace_invite", resource_id=invite.id,
+                after={"email": email, "role": role}, workspace_id=workspace_id,
+            )
+            raise ServiceUnavailableError(
+                "The invitation email could not be delivered. Please try again later."
+            )
+
         await self.webhook_svc.deliver_event(workspace_id, "workspace.invite_sent", {
             "workspace_id": workspace_id, "email": email, "role": role, "invited_by": invited_by,
         })
-
-        await EmailService.send_invite_email(ws.name, role, email, token)
 
         return invite
 

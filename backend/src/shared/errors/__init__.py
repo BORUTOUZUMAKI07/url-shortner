@@ -20,6 +20,7 @@ from src.shared.errors.common import (
     InternalError,
     NotFoundError,
     RateLimitError,
+    ServiceUnavailableError,
     UnauthorizedError,
 )
 from src.shared.errors.url import (
@@ -51,7 +52,7 @@ from src.shared.errors.workspace import (
 __all__ = [
     "AppError",
     "NotFoundError", "ConflictError", "BadRequestError", "ForbiddenError",
-    "UnauthorizedError", "RateLimitError", "InternalError",
+    "UnauthorizedError", "RateLimitError", "InternalError", "ServiceUnavailableError",
     "EmailAlreadyExists", "InvalidCredentials", "IncorrectCurrentPassword",
     "TokenExpired", "TokenRevoked",
     "InvalidToken", "OAuthNotConfigured", "OAuthFailed", "CSRFValidationFailed",

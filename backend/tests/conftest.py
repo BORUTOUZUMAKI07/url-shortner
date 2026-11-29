@@ -143,10 +143,13 @@ async def fast_password_hashing():
 async def mock_external_services():
     import contextlib
     patches = [
-        patch("src.identity.services.email_service.EmailService.is_configured", return_value=False),
-        patch("src.identity.services.auth_service.EmailService.send_verification_email", AsyncMock()),
-        patch("src.identity.services.auth_service.EmailService.send_password_reset", AsyncMock()),
-        patch("src.workspaces.services.workspace_service.EmailService.send_invite_email", AsyncMock()),
+        # Mail is mocked, but it must *look* configured: the routes now return
+        # 503 before doing any work when SMTP is unset. Tests that exercise the
+        # failure path patch these back to False/False individually.
+        patch("src.identity.services.email_service.EmailService.is_configured", return_value=True),
+        patch("src.identity.services.auth_service.EmailService.send_verification_email", AsyncMock(return_value=True)),
+        patch("src.identity.services.auth_service.EmailService.send_password_reset", AsyncMock(return_value=True)),
+        patch("src.workspaces.services.workspace_service.EmailService.send_invite_email", AsyncMock(return_value=True)),
         # The URL service split moved cache eviction into redirect_service;
         # patching the old url_service binding made every test error at setup.
         patch("src.links.services.redirect_service.delete_url_cache", AsyncMock()),

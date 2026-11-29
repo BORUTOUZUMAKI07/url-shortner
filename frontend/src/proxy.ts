@@ -44,12 +44,15 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  // Do NOT bounce an auth page to /dashboard when it carries a one-time OAuth
-  // handoff `code` (a stale valid cookie would otherwise swallow the handoff and
-  // the user never gets signed in) or an `expired=1` flag (a session-expired
-  // redirect that must be allowed to reach the login form, or it loops).
-  const hasLoginPurpose =
-    request.nextUrl.searchParams.has("code") || request.nextUrl.searchParams.has("expired")
+  // Do NOT bounce an auth page to /dashboard when it carries a reason to be
+  // there. A stale valid cookie must not swallow:
+  //   code         - the one-time OAuth handoff (user never gets signed in)
+  //   expired      - a session-expired redirect (bouncing loops forever)
+  //   token        - the emailed password-reset link
+  //   invite_token - an invite link opened while already signed in
+  //   redirect     - a protected deep link bounced here by this same proxy
+  const hasLoginPurpose = ["code", "expired", "token", "invite_token", "redirect"]
+    .some((key) => request.nextUrl.searchParams.has(key))
 
   if (isAuthPage && token && !hasLoginPurpose) {
     return NextResponse.redirect(new URL("/dashboard", request.url))

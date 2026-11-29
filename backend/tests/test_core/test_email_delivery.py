@@ -21,6 +21,11 @@ import pytest
 from src.identity.services import email_service as email_module
 from src.identity.services.email_service import EmailService, normalize_smtp_password
 
+# conftest's autouse fixture makes mail *look* configured for the route tests.
+# Capture the real classmethod at import time (before that fixture runs) so this
+# file still tests the actual configuration logic and the short-circuit.
+_REAL_IS_CONFIGURED = EmailService.is_configured
+
 
 class _Cfg:
     """Rebind the class-level settings the way a fresh process would."""
@@ -66,14 +71,14 @@ class TestPasswordIsSanitised:
 
     def test_is_configured_ignores_whitespace_only(self, email_svc):
         EmailService.SMTP_PASSWORD = "   "
-        assert EmailService.is_configured() is False
+        assert _REAL_IS_CONFIGURED() is False
 
     def test_is_configured_requires_all_three(self, email_svc):
         EmailService.SMTP_HOST = ""
-        assert EmailService.is_configured() is False
+        assert _REAL_IS_CONFIGURED() is False
         EmailService.SMTP_HOST = "smtp.gmail.com"
         EmailService.SMTP_USER = ""
-        assert EmailService.is_configured() is False
+        assert _REAL_IS_CONFIGURED() is False
 
 
 class TestConstructorGetsATimeout:
@@ -109,8 +114,9 @@ class TestConstructorGetsATimeout:
                 return {}
 
         monkeypatch.setattr(email_svc.smtplib, "SMTP", _SMTP)
-        EmailService._send_sync("x@example.com", "Subject", "<p>hi</p>", _FakeLogger())
+        accepted = EmailService._send_sync("x@example.com", "Subject", "<p>hi</p>", _FakeLogger())
 
+        assert accepted is True  # callers must be able to tell it went out
         assert seen["timeout"] == 0.25
         assert seen["password"] == "abcdefghijklmnop"
         assert seen["sent_to"] == ["x@example.com"]
@@ -153,11 +159,13 @@ class TestNeverHangs:
         monkeypatch.setattr(email_svc.smtplib, "SMTP", _Stalled)
 
         try:
-            # Must return promptly rather than blocking for the full 30s.
-            await asyncio.wait_for(
+            # Must return promptly rather than blocking for the full 30s, and
+            # must report failure rather than an ambiguous "no exception".
+            result = await asyncio.wait_for(
                 EmailService._send("x@example.com", "Subject", "<p>hi</p>"),
                 timeout=3.0,
             )
+            assert result is False
         finally:
             release.set()
 
@@ -189,20 +197,22 @@ class TestNeverHangs:
 
         monkeypatch.setattr(email_svc.smtplib, "SMTP", _Reject)
 
-        await asyncio.wait_for(
+        result = await asyncio.wait_for(
             EmailService._send("x@example.com", "Subject", "<p>hi</p>"),
             timeout=3.0,
         )
+        assert result is False
 
     async def test_unconfigured_smtp_does_not_attempt_a_connection(self, email_svc, monkeypatch):
         """Must short-circuit before any socket work."""
         EmailService.SMTP_HOST = ""
+        monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
 
         def _boom(*a, **k):
             raise AssertionError("must not open a connection when unconfigured")
 
         monkeypatch.setattr(email_svc.smtplib, "SMTP", _boom)
-        await EmailService._send("x@example.com", "Subject", "<p>hi</p>")
+        assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False
 
 
 class _FakeLogger:

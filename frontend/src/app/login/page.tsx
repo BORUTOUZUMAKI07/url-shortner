@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { auth, getErrorMessage } from "@/lib/api"
 import { useQueryClient } from "@tanstack/react-query"
 import { loginSchema, type LoginFormData } from "@/lib/schemas"
+import { inviteTokenFromRedirect, safeInAppRedirect, withAuthIntent } from "@/lib/auth-redirect"
 import { motion } from "motion/react"
 import { Eye, EyeOff } from "lucide-react"
 
@@ -43,19 +44,38 @@ function LoginForm() {
     const inviteToken = sessionStorage.getItem("invite_token")
     if (inviteToken) {
       sessionStorage.removeItem("invite_token")
-      router.push(`/workspaces?invite_token=${inviteToken}`)
+      sessionStorage.removeItem("redirect_after_login")
+      router.push(`/workspaces?invite_token=${encodeURIComponent(inviteToken)}`)
+      return
+    }
+    // The OAuth round trip replaces the URL with ?code=..., so the deep link
+    // from the original /login?redirect=... lives here until sign-in finishes.
+    const storedRedirect = sessionStorage.getItem("redirect_after_login")
+    sessionStorage.removeItem("redirect_after_login")
+    if (storedRedirect && safeInAppRedirect(storedRedirect)) {
+      router.push(storedRedirect)
       return
     }
     // Honor the ?redirect= deep link the proxy set when bouncing a protected
     // page. Accept only in-app paths (starts with a single "/") to avoid an
     // open redirect.
-    const redirect = searchParams.get("redirect")
-    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) {
+    const redirect = safeInAppRedirect(searchParams.get("redirect"))
+    if (redirect) {
       router.push(redirect)
       return
     }
     router.push("/dashboard")
   }, [router, searchParams])
+
+  // Remember where the user was headed before leaving for /register or the
+  // OAuth provider. Both round trips come back to this page with different
+  // query parameters; sessionStorage is the only thing that survives them.
+  const persistLoginDestination = useCallback(() => {
+    const redirect = safeInAppRedirect(searchParams.get("redirect"))
+    const inviteToken = searchParams.get("invite_token") || inviteTokenFromRedirect(redirect)
+    if (inviteToken) sessionStorage.setItem("invite_token", inviteToken)
+    if (redirect) sessionStorage.setItem("redirect_after_login", redirect)
+  }, [searchParams])
 
   const processedRef = useRef(false)
 
@@ -94,11 +114,8 @@ function LoginForm() {
         .catch(() => setError("root", { message: "OAuth login failed. Please try again." }))
       return
     }
-    const inviteToken = searchParams.get("invite_token")
-    if (inviteToken) {
-      sessionStorage.setItem("invite_token", inviteToken)
-    }
-  }, [searchParams, redirectAfterLogin, setError, queryClient])
+    persistLoginDestination()
+  }, [searchParams, redirectAfterLogin, setError, queryClient, persistLoginDestination])
 
   async function onSubmit(data: LoginFormData) {
     setNeedsVerification(false)
@@ -152,6 +169,9 @@ function LoginForm() {
 
   async function handleOAuth(provider: string) {
     try {
+      // Save the invite/deep link before leaving the origin. The callback comes
+      // back as /login?code=... with none of the original query parameters.
+      persistLoginDestination()
       const { authorization_url } = await auth.oauth(provider)
       window.location.href = authorization_url
     } catch (err: unknown) {
@@ -253,7 +273,7 @@ function LoginForm() {
 
           <div className="flex items-center justify-between text-sm">
             <Link href="/forgot-password" className="text-emerald-600 hover:underline">Forgot password?</Link>
-            <Link href="/register" className="text-stone-500 hover:text-stone-900 transition-colors">No account?</Link>
+            <Link href={withAuthIntent("/register", searchParams.get("invite_token"), searchParams.get("redirect"))} className="text-stone-500 hover:text-stone-900 transition-colors">No account?</Link>
           </div>
         </form>
         )}

@@ -58,7 +58,21 @@ class TestAuthRoutes:
             "email": "test@example.com",
         })
         assert resp.status_code == status.HTTP_200_OK
-        assert "sent" in resp.json()["detail"].lower()
+        # "requested", not "sent": a generic 200 must not promise delivery.
+        assert "requested" in resp.json()["detail"].lower()
+
+    async def test_forgot_password_503_when_smtp_unconfigured(self, client):
+        """An unconfigured mail server is a 503 for every address — including
+        unknown ones — so the status code cannot be used as an existence
+        oracle. The check happens before any account lookup."""
+        from unittest.mock import patch
+
+        with patch("src.identity.services.auth_service.EmailService.is_configured", return_value=False):
+            resp = await client.post("/api/v1/auth/forgot-password", json={
+                "email": "test@example.com",
+            })
+        assert resp.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert "not configured" in resp.json()["detail"].lower()
 
     async def test_forgot_password_unknown_email_is_generic_200(self, client):
         """The unknown-address audit row is written without an actor — the
@@ -69,7 +83,7 @@ class TestAuthRoutes:
             "email": "no-such-address@example.com",
         })
         assert resp.status_code == status.HTTP_200_OK
-        assert "sent" in resp.json()["detail"].lower()
+        assert "requested" in resp.json()["detail"].lower()
 
     async def test_refresh_invalid_token(self, client):
         resp = await client.post("/api/v1/auth/refresh", json={
@@ -159,10 +173,12 @@ class TestAuthRoutes:
             "email": "pending-verify@example.com",
             "password": "StrongPass1!",
         })
-        # conftest's mock_external_services forces is_configured -> False.
-        resp = await client.post("/api/v1/auth/verify-email/resend", json={
-            "email": "pending-verify@example.com",
-        })
+        from unittest.mock import patch
+
+        with patch("src.identity.services.auth_service.EmailService.is_configured", return_value=False):
+            resp = await client.post("/api/v1/auth/verify-email/resend", json={
+                "email": "pending-verify@example.com",
+            })
         assert resp.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
         assert "not configured" in resp.json()["detail"].lower()
 

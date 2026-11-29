@@ -34,3 +34,8 @@ class RateLimitError(AppError):
 class InternalError(AppError):
     def __init__(self, detail: str = "Internal server error."):
         super().__init__(detail=detail, status_code=500, error_code="INTERNAL_ERROR")
+
+
+class ServiceUnavailableError(AppError):
+    def __init__(self, detail: str = "Service temporarily unavailable."):
+        super().__init__(detail=detail, status_code=503, error_code="SERVICE_UNAVAILABLE")

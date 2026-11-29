@@ -48,6 +48,40 @@ class TestWorkspaceRoutes:
         assert resp.status_code == status.HTTP_201_CREATED
         assert resp.json()["email"] == "invited@example.com"
 
+    async def test_invite_503_when_smtp_unconfigured(self, client, auth_headers, test_workspace):
+        """No mail server must not produce a fake 201 'Invitation sent', nor a
+        pending invite row that blocks re-inviting the same address."""
+        from unittest.mock import patch
+
+        with patch("src.workspaces.services.workspace_service.EmailService.is_configured", return_value=False):
+            resp = await client.post(f"/api/v1/workspaces/{test_workspace.id}/invites",
+                                     headers=auth_headers, json={
+                                         "email": "unconfigured@example.com", "role": "editor",
+                                     })
+        assert resp.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert "not configured" in resp.json()["detail"].lower()
+
+        listed = await client.get(f"/api/v1/workspaces/{test_workspace.id}/invites", headers=auth_headers)
+        assert all(i["email"] != "unconfigured@example.com" for i in listed.json())
+
+    async def test_invite_503_and_cancels_row_when_send_fails(self, client, auth_headers, test_workspace):
+        """SMTP configured but refusing the message: still no false success,
+        and the pending invite is cancelled so the address can be retried."""
+        from unittest.mock import AsyncMock, patch
+
+        with patch("src.workspaces.services.workspace_service.EmailService.is_configured", return_value=True), \
+             patch("src.workspaces.services.workspace_service.EmailService.send_invite_email",
+                   AsyncMock(return_value=False)):
+            resp = await client.post(f"/api/v1/workspaces/{test_workspace.id}/invites",
+                                     headers=auth_headers, json={
+                                         "email": "delivery-failed@example.com", "role": "editor",
+                                     })
+        assert resp.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert "could not be delivered" in resp.json()["detail"].lower()
+
+        listed = await client.get(f"/api/v1/workspaces/{test_workspace.id}/invites", headers=auth_headers)
+        assert all(i["email"] != "delivery-failed@example.com" for i in listed.json())
+
     async def test_list_members(self, client, auth_headers, test_workspace, test_member):
         resp = await client.get(f"/api/v1/workspaces/{test_workspace.id}/members", headers=auth_headers)
         assert resp.status_code == status.HTTP_200_OK

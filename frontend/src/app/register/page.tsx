@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "@/components/ui/button"
@@ -10,9 +11,18 @@ import { auth, getErrorMessage } from "@/lib/api"
 import { registerSchema, type RegisterFormData } from "@/lib/schemas"
 import { motion } from "motion/react"
 import { CheckCircle } from "lucide-react"
+import { withAuthIntent } from "@/lib/auth-redirect"
 
 function RegisterForm() {
   const [success, setSuccess] = useState(false)
+  const searchParams = useSearchParams()
+  // An invitee who needs an account must land back on the invite after
+  // signing in. Both links carry the intent instead of hardcoding /login.
+  const loginHref = withAuthIntent(
+    "/login",
+    searchParams.get("invite_token"),
+    searchParams.get("redirect"),
+  )
 
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -36,7 +46,7 @@ function RegisterForm() {
           <CheckCircle className="mx-auto mb-4 size-12 text-green-600" />
           <h1 className="text-2xl font-heading font-semibold tracking-tight text-stone-900 mb-2">Account Created</h1>
           <p className="text-stone-500 mb-6">Check your email to verify your account, then sign in.</p>
-          <Link href="/login" className="inline-block rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 transition-colors">Sign In</Link>
+          <Link href={loginHref} className="inline-block rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 transition-colors">Sign In</Link>
         </motion.div>
       </div>
     )
@@ -87,7 +97,7 @@ function RegisterForm() {
 
           <p className="text-center text-sm text-stone-500">
             Already have an account?{" "}
-            <Link href="/login" className="text-emerald-600 hover:underline">Sign In</Link>
+            <Link href={loginHref} className="text-emerald-600 hover:underline">Sign In</Link>
           </p>
         </form>
 

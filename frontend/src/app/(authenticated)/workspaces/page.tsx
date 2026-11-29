@@ -61,12 +61,17 @@ function WorkspacesPageInner() {
       sessionStorage.setItem("invite_token", token)
       workspacesApi.acceptInvite(token).then(() => {
         toast.success("Workspace invite accepted!")
+        queryClient.invalidateQueries({ queryKey: ["workspaces"] })
         router.replace("/workspaces")
       }).catch((err: unknown) => {
         toast.error(getErrorMessage(err, "Failed to accept invite"))
+      }).finally(() => {
+        // The token is one-time. Leaving it behind means the *next* login
+        // replays this URL and shows "Invite is no longer valid".
+        sessionStorage.removeItem("invite_token")
       })
     }
-  }, [searchParams, router])
+  }, [searchParams, router, queryClient])
 
   // isPending (not isLoading) is the "no data yet" signal here: `enabled:
   // !authLoading` makes this query disabled while the user is still loading,
@@ -106,8 +111,11 @@ function WorkspacesPageInner() {
   async function handleInvite() {
     if (!selectedWs || !inviteEmail.trim()) return
     try {
-      const inv = await workspacesApi.invite(selectedWs, inviteEmail.trim(), inviteRole)
-      toast.success(`Invitation sent to ${inviteEmail.trim()}`, { description: inv.token ? `Token: ${inv.token}` : undefined, duration: 10000 })
+      // The response carries the invite token — a bearer credential — so do
+      // not display it. The backend now returns 503 instead of a fake 201 when
+      // no email could actually be delivered.
+      await workspacesApi.invite(selectedWs, inviteEmail.trim(), inviteRole)
+      toast.success(`Invitation sent to ${inviteEmail.trim()}`, { description: "They'll receive a link to accept." })
       queryClient.invalidateQueries({ queryKey: ["workspace_members", selectedWs] })
       queryClient.invalidateQueries({ queryKey: ["workspace_invites", selectedWs] })
       setInviteEmail("")
@@ -315,7 +323,7 @@ function WorkspacesPageInner() {
                       <div className="mb-4 space-y-2">
                         {invites[ws.id]?.map((inv) => (
                           <div key={inv.id} className="flex flex-col gap-2 rounded-lg bg-amber-500/10 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                            <span className="text-sm break-all">{inv.email} <span className="text-xs text-muted-foreground capitalize">({inv.role})</span>{inv.token && <span className="ml-2 text-xs text-muted-foreground">token: {inv.token.substring(0, 8)}...</span>}</span>
+                            <span className="text-sm break-all">{inv.email} <span className="text-xs text-muted-foreground capitalize">({inv.role})</span></span>
                             {isAdmin(ws.id) && (
                               <Button variant="ghost" size="xs" onClick={() => handleCancelInvite(ws.id, inv.id)}>
                                 <XCircle className="size-3.5 text-destructive" />
