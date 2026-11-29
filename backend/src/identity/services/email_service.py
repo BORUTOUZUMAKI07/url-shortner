@@ -1,32 +1,46 @@
+import base64
+from email.message import EmailMessage
+from email.utils import formataddr
+
 import httpx
 
 from src.shared import get_logger
 from src.shared.core.config import settings
 
-# Resend's documented send-email request: POST /emails, Bearer auth, and a JSON
-# body with `from`, `to`, `subject`, and `html`. Direct HTTP callers should also
-# send a User-Agent header to avoid a 403/1010 response.
-# Source: https://resend.com/docs/api-reference/emails/send-email
-# Source: https://resend.com/docs/dashboard/emails/custom-headers
-_RESEND_USER_AGENT = "linkforge-backend/1.0"
+# Mail uses Gmail's documented HTTPS API, which works on Render. The flow is:
+#   1. exchange the admin refresh token for a short-lived access token
+#   2. POST a base64url-encoded RFC 2822 message to users.messages.send
+# Source: https://developers.google.com/workspace/gmail/api/guides/sending
+# Source: https://developers.google.com/workspace/gmail/api/auth/scopes
+_USER_AGENT = "linkforge-backend/1.0"
 
 
 class EmailService:
-    API_KEY: str = settings.RESEND_API_KEY
-    API_URL: str = settings.RESEND_API_URL
+    # Reuse the existing Google sign-in OAuth client; sending needs a separate
+    # refresh token granted with the gmail.send scope.
+    CLIENT_ID: str = settings.GOOGLE_OAUTH_CLIENT_ID or ""
+    CLIENT_SECRET: str = settings.GOOGLE_OAUTH_CLIENT_SECRET or ""
+    REFRESH_TOKEN: str = settings.GMAIL_REFRESH_TOKEN
     FROM_EMAIL: str = settings.FROM_EMAIL
     FROM_NAME: str = settings.FROM_NAME
+    TOKEN_URL: str = settings.GMAIL_TOKEN_URL
+    API_URL: str = settings.GMAIL_API_URL
     TIMEOUT_SECONDS: float = 10.0
 
     @classmethod
     def is_configured(cls) -> bool:
-        """True only when Resend has both a key and a configured sender.
+        """True only when a Gmail send grant and a sender address are present.
 
-        Domain verification happens in Resend, so a wrong FROM_EMAIL still
-        surfaces as a failed send (and audit row), not a false "configured"
-        promise from this local check.
+        The From address must be the authenticated mailbox (or a verified Gmail
+        alias). A wrong address is rejected by Gmail and reported by _send(),
+        not hidden behind a false "configured" promise from this local check.
         """
-        return bool(cls.API_KEY.strip() and cls.FROM_EMAIL.strip())
+        return bool(
+            cls.CLIENT_ID.strip()
+            and cls.CLIENT_SECRET.strip()
+            and cls.REFRESH_TOKEN.strip()
+            and cls.FROM_EMAIL.strip()
+        )
 
     @classmethod
     async def send_verification_email(cls, email: str, token: str) -> bool:
@@ -67,8 +81,52 @@ class EmailService:
         return await cls._send(email, subject, html)
 
     @classmethod
+    async def _access_token(cls, logger) -> str | None:
+        """Exchange the admin refresh token for a short-lived access token.
+
+        Never log the request body or headers: they contain the client secret
+        and refresh token.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=cls.TIMEOUT_SECONDS) as client:
+                response = await client.post(
+                    cls.TOKEN_URL,
+                    data={
+                        "grant_type": "refresh_token",
+                        "client_id": cls.CLIENT_ID.strip(),
+                        "client_secret": cls.CLIENT_SECRET.strip(),
+                        "refresh_token": cls.REFRESH_TOKEN.strip(),
+                    },
+                )
+        except httpx.TimeoutException:
+            logger.error(
+                f"Timed out after {cls.TIMEOUT_SECONDS}s refreshing Gmail access token"
+            )
+            return None
+        except Exception as exc:
+            logger.error(f"Failed to refresh Gmail access token: {type(exc).__name__}: {exc}")
+            return None
+
+        if not response.is_success:
+            logger.error(
+                f"Failed to refresh Gmail access token: HTTP {response.status_code}: "
+                f"{response.text[:500]}"
+            )
+            return None
+
+        try:
+            payload = response.json()
+        except Exception:
+            payload = None
+        access_token = payload.get("access_token") if isinstance(payload, dict) else None
+        if not isinstance(access_token, str) or not access_token.strip():
+            logger.error("Failed to refresh Gmail access token: no access_token in response")
+            return None
+        return access_token
+
+    @classmethod
     async def _send(cls, to_email: str, subject: str, html: str) -> bool:
-        """Return True only when Resend accepts the message.
+        """Return True only when Gmail accepts the message.
 
         Callers used to treat "no exception" as "delivered" because both the
         unconfigured branch and every transport error were swallowed. That made
@@ -79,43 +137,47 @@ class EmailService:
             logger.info(f"[EMAIL] Would send email to {to_email}: {subject}")
             return False
 
+        access_token = await cls._access_token(logger)
+        if not access_token:
+            return False
+
         from_name = cls.FROM_NAME.strip()
         from_email = cls.FROM_EMAIL.strip()
-        sender = f"{from_name} <{from_email}>" if from_name else from_email
-        payload = {
-            "from": sender,
-            "to": [to_email],
-            "subject": subject,
-            "html": html,
-        }
-        headers = {
-            "Authorization": f"Bearer {cls.API_KEY.strip()}",
-            "Content-Type": "application/json",
-            "User-Agent": _RESEND_USER_AGENT,
-        }
+        message = EmailMessage()
+        message["From"] = formataddr((from_name, from_email))
+        message["To"] = to_email
+        message["Subject"] = subject
+        message.set_content("This email contains HTML content.")
+        message.add_alternative(html, subtype="html")
+        raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
 
         try:
             async with httpx.AsyncClient(timeout=cls.TIMEOUT_SECONDS) as client:
-                response = await client.post(cls.API_URL, json=payload, headers=headers)
+                response = await client.post(
+                    cls.API_URL,
+                    json={"raw": raw},
+                    headers={
+                        "Authorization": f"Bearer {access_token}",
+                        "Content-Type": "application/json",
+                        "User-Agent": _USER_AGENT,
+                    },
+                )
         except httpx.TimeoutException:
-            # A hard ceiling keeps the request from hanging when the API stalls.
             logger.error(
-                f"Timed out after {cls.TIMEOUT_SECONDS}s sending "
-                f"email to {to_email} via Resend"
+                f"Timed out after {cls.TIMEOUT_SECONDS}s sending email to {to_email} via Gmail"
             )
             return False
         except Exception as exc:
-            # Report the failure instead of pretending it succeeded. Never log
-            # the request headers: the Authorization header holds the API key.
+            # Never log the request headers: Authorization holds the access token.
             logger.error(f"Failed to send email to {to_email}: {type(exc).__name__}: {exc}")
             return False
 
         if not response.is_success:
             logger.error(
-                f"Failed to send email to {to_email}: Resend returned "
+                f"Failed to send email to {to_email}: Gmail returned "
                 f"{response.status_code}: {response.text[:500]}"
             )
             return False
 
-        logger.info(f"Email accepted by Resend for {to_email}: {subject}")
+        logger.info(f"Email accepted by Gmail for {to_email}: {subject}")
         return True

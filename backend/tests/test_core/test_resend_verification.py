@@ -5,7 +5,7 @@ existed the *only* way out was the single mail sent at signup, so a lost or
 expired (24h) link left the user permanently stuck.
 
 The subtle part is the failure mode. `EmailService._send` returns silently when
-Resend is unconfigured (it logs "Would send email to...") and reports every send
+Gmail is unconfigured (it logs "Would send email to...") and reports every send
 failure as False, so a naive "resend" endpoint would answer 200 and tell the user
 to check their inbox for a message that was never going to arrive.
 `resend_verification` therefore checks configuration before doing any work, and

@@ -108,7 +108,7 @@ class WorkspaceService:
 
         delivered = await EmailService.send_invite_email(ws.name, role, email, token)
         if not delivered:
-            # Resend rejected the message (or the request timed out). Cancel
+            # Gmail rejected the message (or the request timed out). Cancel
             # the pending invite so the address can be retried, record the
             # failure, and never claim the invitation was sent.
             await self.invite_repo.cancel(invite.id)

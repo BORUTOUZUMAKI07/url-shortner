@@ -19,7 +19,7 @@ def build_e2e_env() -> dict[str, str]:
     # Skip embedded Kafka consumers/workers (they hang or spam retry logs).
     env["STANDALONE_WORKERS"] = "1"
     # Never send real email from an E2E server (e.g. workspace invites).
-    env["RESEND_API_KEY"] = ""
+    env["GMAIL_REFRESH_TOKEN"] = ""
     # Force the plain-Redis fallback path instead of the production Upstash REST client.
     env["UPSTASH_REDIS_REST_URL"] = ""
     env["UPSTASH_REDIS_REST_TOKEN"] = ""

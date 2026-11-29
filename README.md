@@ -284,12 +284,12 @@ Copy `backend/.env.example` to `backend/.env` and fill in your values.
 | `KAFKA_SSL_CA_PATH` | Path to `ca.pem` (local); on Render use `KAFKA_SSL_CA` with cert contents |
 | `SCHEMA_REGISTRY_URL` | Schema registry URL |
 | `SECRET_KEY` | JWT signing key (`openssl rand -hex 32`) |
-| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth (login and Gmail API sending) |
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | GitHub OAuth |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_HEADERS` | OTLP collector endpoint (`http://localhost:4318` locally) |
 | `FRONTEND_URL` / `BACKEND_URL` | Public URLs for redirects / CORS |
-| `RESEND_API_KEY` | Resend API key for verification/reset/invite email |
-| `FROM_EMAIL` / `FROM_NAME` | Verified Resend sender address and display name |
+| `GMAIL_REFRESH_TOKEN` | Admin Gmail refresh token (`gmail.send`) used for verification/reset/invite email |
+| `FROM_EMAIL` / `FROM_NAME` | Gmail account or verified alias, and display name |
 | `ADMIN_BOOTSTRAP_TOKEN` | Admin panel bootstrap token |
 
 ## Testing

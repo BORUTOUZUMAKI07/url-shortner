@@ -55,8 +55,11 @@ class TestSettingsDefaults:
 
     def test_email_defaults(self):
         s = _settings()
-        assert s.RESEND_API_KEY == ""
-        assert s.RESEND_API_URL == "https://api.resend.com/emails"
+        assert s.GMAIL_REFRESH_TOKEN == ""
+        assert s.GMAIL_TOKEN_URL == "https://oauth2.googleapis.com/token"
+        assert s.GMAIL_API_URL == (
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+        )
         assert s.FROM_EMAIL == "noreply@linkforge.dev"
 
     def test_oauth_defaults(self):
@@ -170,9 +173,9 @@ class TestSettingsEdgeCases:
         assert s.RATE_LIMIT_USER_CAPACITY == 100
         assert s.RATE_LIMIT_USER_REFILL == 1.67
 
-    def test_resend_api_key_default_empty(self):
+    def test_gmail_refresh_token_default_empty(self):
         s = _settings()
-        assert s.RESEND_API_KEY == ""
+        assert s.GMAIL_REFRESH_TOKEN == ""
 
     def test_secret_key_default_empty(self, monkeypatch):
         # testcontainers exports a deterministic test key into this process;

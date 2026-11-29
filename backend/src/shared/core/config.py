@@ -155,12 +155,14 @@ class Settings(BaseSettings):
             object.__setattr__(self, "KAFKA_SSL_CA_PATH", tmp.name)
         return self
 
-    # --- Resend (Email) ---
-    # Render's free plan blocks outbound SMTP ports (25/465/587), so mail goes
-    # through Resend's HTTPS API on 443. FROM_EMAIL must be a verified Resend
-    # sender; a bad domain is rejected by the API and reported by _send().
-    RESEND_API_KEY: str = ""
-    RESEND_API_URL: str = "https://api.resend.com/emails"
+    # --- Gmail API (Email) ---
+    # Mail goes through Gmail's HTTPS API. The Google OAuth client id/secret
+    # below are reused; GMAIL_REFRESH_TOKEN is a one-time admin grant scoped to
+    # gmail.send. FROM_EMAIL must be that mailbox or a verified Gmail alias.
+    # Source: https://developers.google.com/workspace/gmail/api/guides/sending
+    GMAIL_REFRESH_TOKEN: str = ""
+    GMAIL_TOKEN_URL: str = "https://oauth2.googleapis.com/token"
+    GMAIL_API_URL: str = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
     FROM_EMAIL: str = "noreply@linkforge.dev"
     FROM_NAME: str = "LinkForge"
     FRONTEND_URL: str = "http://localhost:3000"

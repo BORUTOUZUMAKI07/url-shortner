@@ -65,7 +65,7 @@ class TestWorkspaceRoutes:
         assert all(i["email"] != "unconfigured@example.com" for i in listed.json())
 
     async def test_invite_503_and_cancels_row_when_send_fails(self, client, auth_headers, test_workspace):
-        """Resend configured but rejecting the message: still no false success,
+        """Gmail configured but rejecting the message: still no false success,
         and the pending invite is cancelled so the address can be retried."""
         from unittest.mock import AsyncMock, patch
 

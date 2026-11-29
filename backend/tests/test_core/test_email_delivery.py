@@ -1,16 +1,21 @@
-"""Email delivery goes through Resend's HTTPS API and reports the truth.
+"""Email delivery goes through Gmail's HTTPS API and reports the truth.
 
-Resend's documented request is POST /emails with `Authorization: Bearer ...`
-and a JSON body containing `from`, `to`, `subject`, and `html`. Direct HTTP
-callers should also send a User-Agent header.
+Mail uses Gmail's documented HTTPS endpoint:
 
-Source: https://resend.com/docs/api-reference/emails/send-email
-Source: https://resend.com/docs/dashboard/emails/custom-headers
+  POST https://oauth2.googleapis.com/token   (refresh the admin token)
+  POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send
 
-Callers rely on a boolean result: False means "no email was accepted", so the
+The message is an RFC 2822 MIME blob, base64url-encoded in `raw`, and the send
+call is authenticated with a short-lived access token. Sources:
+https://developers.google.com/workspace/gmail/api/guides/sending
+https://developers.google.com/workspace/gmail/api/auth/scopes
+
+Callers rely on a boolean result: False means no email was accepted, so the
 forgot-password audit trail can record a failure and an invite can be cancelled
 instead of returning a false "Invitation sent" success.
 """
+
+import base64
 
 import httpx
 import pytest
@@ -23,74 +28,80 @@ from src.identity.services.email_service import EmailService
 # file still tests the actual configuration logic and the short-circuit.
 _REAL_IS_CONFIGURED = EmailService.is_configured
 
-
-class _Cfg:
-    """Rebind the class-level settings the way a fresh process would."""
-
-    def __init__(self, module, **overrides):
-        for k, v in overrides.items():
-            setattr(module.EmailService, k, v)
-
-    def restore(self, module, saved):
-        for k, v in saved.items():
-            setattr(module.EmailService, k, v)
+_SAVED_FIELDS = (
+    "CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN", "FROM_EMAIL", "FROM_NAME",
+    "TOKEN_URL", "API_URL", "TIMEOUT_SECONDS",
+)
 
 
 @pytest.fixture
 def email_svc():
     module = email_module
-    saved = {
-        k: getattr(EmailService, k)
-        for k in (
-            "API_KEY", "API_URL", "FROM_EMAIL", "FROM_NAME",
-            "TIMEOUT_SECONDS",
-        )
-    }
-    _Cfg(
-        module,
-        API_KEY="re_test_key",
-        API_URL="https://api.resend.com/emails",
-        FROM_EMAIL="sender@example.com",
-        FROM_NAME="LinkForge",
-        TIMEOUT_SECONDS=0.25,
-    )
+    saved = {k: getattr(EmailService, k) for k in _SAVED_FIELDS}
+    for k, v in {
+        "CLIENT_ID": "client-id",
+        "CLIENT_SECRET": "client-secret",
+        "REFRESH_TOKEN": "refresh-token",
+        "FROM_EMAIL": "sender@example.com",
+        "FROM_NAME": "LinkForge",
+        "TOKEN_URL": "https://oauth2.googleapis.com/token",
+        "API_URL": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "TIMEOUT_SECONDS": 0.25,
+    }.items():
+        setattr(EmailService, k, v)
     yield module
-    _Cfg(module, **saved)
+    for k, v in saved.items():
+        setattr(EmailService, k, v)
 
 
 class _Response:
-    def __init__(self, status_code=200, text='{"id":"email_123"}'):
+    def __init__(self, status_code=200, payload=None, text=None):
         self.status_code = status_code
-        self.text = text
+        self._payload = payload
+        self.text = text if text is not None else str(payload)
 
     @property
     def is_success(self):
         return 200 <= self.status_code < 300
 
+    def json(self):
+        return self._payload
 
-def _fake_client(monkeypatch, module, response=None, error=None):
-    """Install an AsyncClient double and return the list of created clients."""
+
+class _Client:
+    def __init__(self, *, timeout, token_response=None, send_response=None, error=None):
+        self.timeout = timeout
+        self.requests = []
+        self._token_response = token_response or _Response(
+            payload={"access_token": "access-token", "token_type": "Bearer", "expires_in": 3600}
+        )
+        self._send_response = send_response or _Response(payload={"id": "msg_123"})
+        self._error = error
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def post(self, url, *, data=None, json=None, headers=None):
+        self.requests.append({"url": url, "data": data, "json": json, "headers": headers})
+        if self._error is not None:
+            raise self._error
+        if url == EmailService.TOKEN_URL:
+            return self._token_response
+        return self._send_response
+
+
+def _fake_client(monkeypatch, module, **kwargs):
     clients = []
 
-    class _Client:
-        def __init__(self, *, timeout):
-            self.timeout = timeout
-            self.requests = []
-            clients.append(self)
+    def _factory(*, timeout):
+        client = _Client(timeout=timeout, **kwargs)
+        clients.append(client)
+        return client
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def post(self, url, *, json, headers):
-            self.requests.append({"url": url, "json": json, "headers": headers})
-            if error is not None:
-                raise error
-            return response if response is not None else _Response()
-
-    monkeypatch.setattr(module.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(module.httpx, "AsyncClient", _factory)
     return clients
 
 
@@ -99,104 +110,113 @@ class _FakeLogger:
         self.errors: list[str] = []
         self.infos: list[str] = []
 
-    def error(self, msg, *a):
+    def error(self, msg, *args):
         self.errors.append(msg)
 
-    def info(self, msg, *a):
+    def info(self, msg, *args):
         self.infos.append(msg)
 
 
 class TestConfiguration:
-    def test_is_configured_requires_api_key(self, email_svc, monkeypatch):
+    def test_is_configured_requires_all_credentials(self, email_svc, monkeypatch):
         monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
-        EmailService.API_KEY = ""
-        assert _REAL_IS_CONFIGURED() is False
-
-        EmailService.API_KEY = "   "
-        assert _REAL_IS_CONFIGURED() is False
-
-        EmailService.API_KEY = "re_test_key"
         assert _REAL_IS_CONFIGURED() is True
 
-    def test_is_configured_requires_from_address(self, email_svc, monkeypatch):
-        monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
+        for field in ("CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"):
+            original = getattr(EmailService, field)
+            setattr(EmailService, field, "   ")
+            assert _REAL_IS_CONFIGURED() is False
+            setattr(EmailService, field, original)
+
+        original = EmailService.FROM_EMAIL
         EmailService.FROM_EMAIL = "   "
         assert _REAL_IS_CONFIGURED() is False
+        EmailService.FROM_EMAIL = original
 
 
-class TestResendRequest:
-    async def test_send_posts_documented_payload(self, email_svc, monkeypatch):
-        """The request must match Resend's documented /emails contract."""
+class TestGmailApiRequest:
+    async def test_send_refreshes_token_and_posts_documented_raw_message(self, email_svc, monkeypatch):
         clients = _fake_client(monkeypatch, email_svc)
 
         accepted = await EmailService._send("x@example.com", "Subject", "<p>hi</p>")
 
         assert accepted is True
-        assert len(clients) == 1
-        assert clients[0].timeout == 0.25
-        assert len(clients[0].requests) == 1
-        request = clients[0].requests[0]
-        assert request["url"] == "https://api.resend.com/emails"
-        assert request["json"] == {
-            "from": "LinkForge <sender@example.com>",
-            "to": ["x@example.com"],
-            "subject": "Subject",
-            "html": "<p>hi</p>",
-        }
-        assert request["headers"]["Authorization"] == "Bearer re_test_key"
-        assert request["headers"]["Content-Type"] == "application/json"
-        assert request["headers"]["User-Agent"]
+        assert len(clients) == 2
+        token_req, send_req = [c.requests[0] for c in clients]
 
-    async def test_rejected_response_returns_false_without_logging_the_key(
-        self, email_svc, monkeypatch
-    ):
-        """A 401 must not be mistaken for success, and the key stays out of logs."""
+        assert token_req["url"] == "https://oauth2.googleapis.com/token"
+        assert token_req["data"] == {
+            "grant_type": "refresh_token",
+            "client_id": "client-id",
+            "client_secret": "client-secret",
+            "refresh_token": "refresh-token",
+        }
+
+        assert send_req["url"] == (
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+        )
+        assert send_req["headers"] == {
+            "Authorization": "Bearer access-token",
+            "Content-Type": "application/json",
+            "User-Agent": "linkforge-backend/1.0",
+        }
+        raw = send_req["json"]["raw"]
+        decoded = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
+        assert "From: LinkForge <sender@example.com>" in decoded
+        assert "To: x@example.com" in decoded
+        assert "Subject: Subject" in decoded
+        assert "text/html" in decoded
+        assert "<p>hi</p>" in decoded
+
+    async def test_token_failure_never_calls_send(self, email_svc, monkeypatch):
         clients = _fake_client(
             monkeypatch, email_svc,
-            response=_Response(401, '{"name":"validation_error","message":"bad key"}'),
+            token_response=_Response(400, payload={"error": "invalid_grant"}),
         )
         logger = _FakeLogger()
         monkeypatch.setattr(email_module, "get_logger", lambda name: logger)
 
         assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False
         assert len(clients) == 1
-        assert any("401" in error for error in logger.errors)
-        assert not any("re_test_key" in error for error in logger.errors)
+        assert len(clients[0].requests) == 1
+        assert any("token" in error.lower() for error in logger.errors)
+        assert not any(
+            "client-secret" in error or "refresh-token" in error or "access-token" in error
+            for error in logger.errors
+        )
+
+    async def test_rejected_send_returns_false_without_logging_tokens(self, email_svc, monkeypatch):
+        clients = _fake_client(
+            monkeypatch, email_svc,
+            send_response=_Response(403, text="Gmail API rejected the message"),
+        )
+        logger = _FakeLogger()
+        monkeypatch.setattr(email_module, "get_logger", lambda name: logger)
+
+        assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False
+        assert len(clients) == 2
+        assert any("403" in error for error in logger.errors)
+        assert not any(
+            "client-secret" in error or "refresh-token" in error or "access-token" in error
+            for error in logger.errors
+        )
 
 
 class TestNeverHangs:
     async def test_timeout_returns_false(self, email_svc, monkeypatch):
-        """A stalled HTTPS call must end at the configured deadline."""
-        _fake_client(
-            monkeypatch, email_svc,
-            error=httpx.TimeoutException("timed out"),
-        )
-
-        result = await EmailService._send("x@example.com", "Subject", "<p>hi</p>")
-
-        assert result is False
+        _fake_client(monkeypatch, email_svc, error=httpx.TimeoutException("timed out"))
+        assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False
 
     async def test_network_failure_returns_false(self, email_svc, monkeypatch):
-        """An unreachable API is a failed send, never a silent success."""
-        _fake_client(
-            monkeypatch, email_svc,
-            error=httpx.ConnectError("network is unreachable"),
-        )
+        _fake_client(monkeypatch, email_svc, error=httpx.ConnectError("network unreachable"))
+        assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False
 
-        result = await EmailService._send("x@example.com", "Subject", "<p>hi</p>")
-
-        assert result is False
-
-    async def test_unconfigured_key_does_not_make_a_request(
-        self, email_svc, monkeypatch
-    ):
-        """Must short-circuit before touching the network."""
-        EmailService.API_KEY = ""
+    async def test_unconfigured_credentials_do_not_make_a_request(self, email_svc, monkeypatch):
+        EmailService.REFRESH_TOKEN = ""
         monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
 
         def _boom(*args, **kwargs):
             raise AssertionError("must not open a client when unconfigured")
 
         monkeypatch.setattr(email_module.httpx, "AsyncClient", _boom)
-
         assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False

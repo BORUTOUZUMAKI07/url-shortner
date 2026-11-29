@@ -587,7 +587,7 @@ class AuthService:
         sent at signup: lose it, or let the 24h token lapse, and the profile page
         shows "Email not verified" permanently with no way out.
 
-        Returns False when the server has no Resend configuration, so the caller
+        Returns False when the server has no Gmail configuration, so the caller
         can say so instead of pretending a mail is on its way. Without this
         signal the user is told to "check your inbox" for a message that will
         never arrive anywhere.

@@ -60,14 +60,13 @@ services:
         sync: false
       - key: GITHUB_OAUTH_REDIRECT_URI
         sync: false
-      # Render free services cannot send outbound SMTP (ports 25/465/587), so
-      # mail goes through Resend's HTTPS API on 443. RESEND_API_KEY is prompted,
-      # never committed; FROM_EMAIL must be a sender verified in Resend.
-      # Source: https://render.com/docs/free
-      - key: RESEND_API_KEY
+      # Mail uses Gmail's HTTPS API on 443, reusing the Google OAuth client
+      # above. GMAIL_REFRESH_TOKEN is a one-time admin grant with gmail.send,
+      # prompted here and never committed. FROM_EMAIL must be that mailbox or a
+      # verified alias.
+      # Source: https://developers.google.com/workspace/gmail/api/guides/sending
+      - key: GMAIL_REFRESH_TOKEN
         sync: false
-      - key: RESEND_API_URL
-        value: https://api.resend.com/emails
       - key: FROM_EMAIL
         sync: false
       - key: FROM_NAME
