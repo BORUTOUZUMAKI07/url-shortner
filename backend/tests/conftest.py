@@ -144,8 +144,8 @@ async def mock_external_services():
     import contextlib
     patches = [
         # Mail is mocked, but it must *look* configured: the routes now return
-        # 503 before doing any work when SMTP is unset. Tests that exercise the
-        # failure path patch these back to False/False individually.
+        # 503 before doing any work when Resend is unset. Tests that exercise
+        # the failure path patch these back to False/False individually.
         patch("src.identity.services.email_service.EmailService.is_configured", return_value=True),
         patch("src.identity.services.auth_service.EmailService.send_verification_email", AsyncMock(return_value=True)),
         patch("src.identity.services.auth_service.EmailService.send_password_reset", AsyncMock(return_value=True)),

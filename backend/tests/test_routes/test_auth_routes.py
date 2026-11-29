@@ -61,7 +61,7 @@ class TestAuthRoutes:
         # "requested", not "sent": a generic 200 must not promise delivery.
         assert "requested" in resp.json()["detail"].lower()
 
-    async def test_forgot_password_503_when_smtp_unconfigured(self, client):
+    async def test_forgot_password_503_when_email_unconfigured(self, client):
         """An unconfigured mail server is a 503 for every address — including
         unknown ones — so the status code cannot be used as an existence
         oracle. The check happens before any account lookup."""
@@ -164,7 +164,7 @@ class TestAuthRoutes:
         assert resp.status_code == status.HTTP_200_OK
         assert "unverified" in resp.json()["detail"].lower()
 
-    async def test_verify_email_resend_503_when_smtp_unconfigured(self, client):
+    async def test_verify_email_resend_503_when_email_unconfigured(self, client):
         """The signup mail's 24h token is the only recovery for a locked-out
         user; the unauthenticated resend is their way back in. When the server
         cannot send mail at all, the honest answer is 503 — not the default
@@ -182,7 +182,7 @@ class TestAuthRoutes:
         assert resp.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
         assert "not configured" in resp.json()["detail"].lower()
 
-    async def test_verify_email_resend_sends_once_when_smtp_configured(self, client):
+    async def test_verify_email_resend_sends_once_when_email_configured(self, client):
         from unittest.mock import AsyncMock, patch
 
         await client.post("/api/v1/auth/register", json={

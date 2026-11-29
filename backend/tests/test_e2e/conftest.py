@@ -4,7 +4,7 @@ These tests exercise the full HTTP stack (middleware, rate limiting, auth
 cookies, redirects) against a real server process — not the ASGI test client.
 They are NOT covered by the in-process `mock_external_services` fixture
 patches (the server is a separate process), so they use the real argon2
-hashing, real Redis/Mongo, and real SMTP-less email service.
+hashing, real Redis/Mongo, and a real but unconfigured email service.
 
 Run only with Docker:
     uv run pytest tests/test_e2e -v --use-testcontainers

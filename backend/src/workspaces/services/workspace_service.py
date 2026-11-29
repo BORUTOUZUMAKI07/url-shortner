@@ -108,9 +108,9 @@ class WorkspaceService:
 
         delivered = await EmailService.send_invite_email(ws.name, role, email, token)
         if not delivered:
-            # SMTP accepted the connection but refused the message (or timed
-            # out). Cancel the pending invite so the address can be retried,
-            # record the failure, and never claim the invitation was sent.
+            # Resend rejected the message (or the request timed out). Cancel
+            # the pending invite so the address can be retried, record the
+            # failure, and never claim the invitation was sent.
             await self.invite_repo.cancel(invite.id)
             await self.audit.log(
                 actor_id=invited_by, action="invite_delivery_failed",

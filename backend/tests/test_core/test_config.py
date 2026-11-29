@@ -53,10 +53,10 @@ class TestSettingsDefaults:
         assert s.KAFKA_SECURITY_PROTOCOL == "PLAINTEXT"
         assert s.KAFKA_SASL_MECHANISM == "GSSAPI"
 
-    def test_smtp_defaults(self):
+    def test_email_defaults(self):
         s = _settings()
-        assert s.SMTP_HOST == ""
-        assert s.SMTP_PORT == 587
+        assert s.RESEND_API_KEY == ""
+        assert s.RESEND_API_URL == "https://api.resend.com/emails"
         assert s.FROM_EMAIL == "noreply@linkforge.dev"
 
     def test_oauth_defaults(self):
@@ -170,9 +170,9 @@ class TestSettingsEdgeCases:
         assert s.RATE_LIMIT_USER_CAPACITY == 100
         assert s.RATE_LIMIT_USER_REFILL == 1.67
 
-    def test_smtp_password_default_empty(self):
+    def test_resend_api_key_default_empty(self):
         s = _settings()
-        assert s.SMTP_PASSWORD == ""
+        assert s.RESEND_API_KEY == ""
 
     def test_secret_key_default_empty(self, monkeypatch):
         # testcontainers exports a deterministic test key into this process;

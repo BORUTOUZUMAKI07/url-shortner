@@ -60,18 +60,14 @@ services:
         sync: false
       - key: GITHUB_OAUTH_REDIRECT_URI
         sync: false
-      # Was missing entirely: email worked only because these had been added by
-      # hand in the dashboard. A service created fresh from this file would have
-      # had no mail at all, and nothing would have said so - EmailService logs
-      # "Would send email to..." and returns.
-      - key: SMTP_HOST
+      # Render free services cannot send outbound SMTP (ports 25/465/587), so
+      # mail goes through Resend's HTTPS API on 443. RESEND_API_KEY is prompted,
+      # never committed; FROM_EMAIL must be a sender verified in Resend.
+      # Source: https://render.com/docs/free
+      - key: RESEND_API_KEY
         sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
+      - key: RESEND_API_URL
+        value: https://api.resend.com/emails
       - key: FROM_EMAIL
         sync: false
       - key: FROM_NAME

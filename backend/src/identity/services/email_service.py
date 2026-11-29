@@ -1,39 +1,32 @@
-import asyncio
-import smtplib
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
+import httpx
 
 from src.shared import get_logger
 from src.shared.core.config import settings
 
-
-def normalize_smtp_password(raw: str) -> str:
-    """Strip the display grouping Gmail puts in app passwords.
-
-    Gmail shows a 16-character app password as "abcd efgh ijkl mnop". Those
-    spaces are cosmetic; a value pasted with them intact makes server.login()
-    fail with 535 - which the old code caught and logged, so the address was
-    told a reset link was on its way when nothing had been sent.
-    """
-    return raw.replace(" ", "")
+# Resend's documented send-email request: POST /emails, Bearer auth, and a JSON
+# body with `from`, `to`, `subject`, and `html`. Direct HTTP callers should also
+# send a User-Agent header to avoid a 403/1010 response.
+# Source: https://resend.com/docs/api-reference/emails/send-email
+# Source: https://resend.com/docs/dashboard/emails/custom-headers
+_RESEND_USER_AGENT = "linkforge-backend/1.0"
 
 
 class EmailService:
-    SMTP_HOST: str = settings.SMTP_HOST
-    SMTP_PORT: int = settings.SMTP_PORT
-    SMTP_USER: str = settings.SMTP_USER
-    SMTP_PASSWORD: str = normalize_smtp_password(settings.SMTP_PASSWORD)
+    API_KEY: str = settings.RESEND_API_KEY
+    API_URL: str = settings.RESEND_API_URL
     FROM_EMAIL: str = settings.FROM_EMAIL
     FROM_NAME: str = settings.FROM_NAME
-    SMTP_TIMEOUT_SECONDS: float = 10.0
+    TIMEOUT_SECONDS: float = 10.0
 
     @classmethod
     def is_configured(cls) -> bool:
-        return bool(
-            cls.SMTP_HOST
-            and cls.SMTP_USER
-            and normalize_smtp_password(cls.SMTP_PASSWORD)
-        )
+        """True only when Resend has both a key and a configured sender.
+
+        Domain verification happens in Resend, so a wrong FROM_EMAIL still
+        surfaces as a failed send (and audit row), not a false "configured"
+        promise from this local check.
+        """
+        return bool(cls.API_KEY.strip() and cls.FROM_EMAIL.strip())
 
     @classmethod
     async def send_verification_email(cls, email: str, token: str) -> bool:
@@ -75,52 +68,54 @@ class EmailService:
 
     @classmethod
     async def _send(cls, to_email: str, subject: str, html: str) -> bool:
-        """Return True only when an SMTP server accepted the message.
+        """Return True only when Resend accepts the message.
 
         Callers used to treat "no exception" as "delivered" because both the
-        unconfigured branch and every smtplib error were swallowed. That made
+        unconfigured branch and every transport error were swallowed. That made
         "reset link sent" and "invitation sent" a lie whenever mail was broken.
         """
         logger = get_logger("email")
         if not cls.is_configured():
             logger.info(f"[EMAIL] Would send email to {to_email}: {subject}")
             return False
+
+        from_name = cls.FROM_NAME.strip()
+        from_email = cls.FROM_EMAIL.strip()
+        sender = f"{from_name} <{from_email}>" if from_name else from_email
+        payload = {
+            "from": sender,
+            "to": [to_email],
+            "subject": subject,
+            "html": html,
+        }
+        headers = {
+            "Authorization": f"Bearer {cls.API_KEY.strip()}",
+            "Content-Type": "application/json",
+            "User-Agent": _RESEND_USER_AGENT,
+        }
+
         try:
-            return bool(await asyncio.wait_for(
-                asyncio.to_thread(cls._send_sync, to_email, subject, html, logger),
-                timeout=cls.SMTP_TIMEOUT_SECONDS,
-            ))
-        except TimeoutError:
-            # Without this, smtplib.SMTP() blocks forever on an unreachable or
-            # stalling server, the request never completes, and the UI sits on
-            # "Sending..." indefinitely. A hard ceiling is the whole fix.
+            async with httpx.AsyncClient(timeout=cls.TIMEOUT_SECONDS) as client:
+                response = await client.post(cls.API_URL, json=payload, headers=headers)
+        except httpx.TimeoutException:
+            # A hard ceiling keeps the request from hanging when the API stalls.
             logger.error(
-                f"[EMAIL] Timed out after {cls.SMTP_TIMEOUT_SECONDS}s sending "
-                f"to {to_email} via {cls.SMTP_HOST}:{cls.SMTP_PORT}"
+                f"Timed out after {cls.TIMEOUT_SECONDS}s sending "
+                f"email to {to_email} via Resend"
+            )
+            return False
+        except Exception as exc:
+            # Report the failure instead of pretending it succeeded. Never log
+            # the request headers: the Authorization header holds the API key.
+            logger.error(f"Failed to send email to {to_email}: {type(exc).__name__}: {exc}")
+            return False
+
+        if not response.is_success:
+            logger.error(
+                f"Failed to send email to {to_email}: Resend returned "
+                f"{response.status_code}: {response.text[:500]}"
             )
             return False
 
-    @classmethod
-    def _send_sync(cls, to_email: str, subject: str, html: str, logger) -> bool:
-        try:
-            msg = MIMEMultipart("alternative")
-            msg["From"] = f"{cls.FROM_NAME} <{cls.FROM_EMAIL}>"
-            msg["To"] = to_email
-            msg["Subject"] = subject
-            msg.attach(MIMEText(html, "html"))
-            # timeout on the constructor covers DNS + TCP + the SMTP greeting.
-            # Without it a blackholed connection hangs the worker thread forever.
-            with smtplib.SMTP(cls.SMTP_HOST, cls.SMTP_PORT, timeout=cls.SMTP_TIMEOUT_SECONDS) as server:
-                server.ehlo()
-                server.starttls()
-                server.ehlo()
-                server.login(cls.SMTP_USER, cls.SMTP_PASSWORD)
-                server.sendmail(cls.FROM_EMAIL, [to_email], msg.as_string())
-            logger.info(f"Email sent to {to_email}: {subject}")
-            return True
-        except Exception as e:
-            # Report the failure instead of pretending it succeeded. The
-            # timeout means it arrives at a known time and is logged, rather
-            # than leaving the request hanging open forever.
-            logger.error(f"Failed to send email to {to_email}: {type(e).__name__}: {e}")
-            return False
+        logger.info(f"Email accepted by Resend for {to_email}: {subject}")
+        return True

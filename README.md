@@ -288,6 +288,8 @@ Copy `backend/.env.example` to `backend/.env` and fill in your values.
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | GitHub OAuth |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_HEADERS` | OTLP collector endpoint (`http://localhost:4318` locally) |
 | `FRONTEND_URL` / `BACKEND_URL` | Public URLs for redirects / CORS |
+| `RESEND_API_KEY` | Resend API key for verification/reset/invite email |
+| `FROM_EMAIL` / `FROM_NAME` | Verified Resend sender address and display name |
 | `ADMIN_BOOTSTRAP_TOKEN` | Admin panel bootstrap token |
 
 ## Testing

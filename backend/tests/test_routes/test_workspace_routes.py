@@ -48,7 +48,7 @@ class TestWorkspaceRoutes:
         assert resp.status_code == status.HTTP_201_CREATED
         assert resp.json()["email"] == "invited@example.com"
 
-    async def test_invite_503_when_smtp_unconfigured(self, client, auth_headers, test_workspace):
+    async def test_invite_503_when_email_unconfigured(self, client, auth_headers, test_workspace):
         """No mail server must not produce a fake 201 'Invitation sent', nor a
         pending invite row that blocks re-inviting the same address."""
         from unittest.mock import patch
@@ -65,7 +65,7 @@ class TestWorkspaceRoutes:
         assert all(i["email"] != "unconfigured@example.com" for i in listed.json())
 
     async def test_invite_503_and_cancels_row_when_send_fails(self, client, auth_headers, test_workspace):
-        """SMTP configured but refusing the message: still no false success,
+        """Resend configured but rejecting the message: still no false success,
         and the pending invite is cancelled so the address can be retried."""
         from unittest.mock import AsyncMock, patch
 

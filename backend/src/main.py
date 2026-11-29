@@ -128,7 +128,7 @@ def create_app(lifespan_override=None):
                 "database": db_ok,
                 "redis": redis_ok,
                 "kafka": kafka_module.producer is not None,
-                # A missing SMTP value is a production misconfiguration that
+                # A missing Resend value is a production misconfiguration that
                 # used to be invisible: password resets and invites accepted
                 # the request and silently delivered nothing. Expose it here
                 # so the deploy check can prove mail is actually configured.

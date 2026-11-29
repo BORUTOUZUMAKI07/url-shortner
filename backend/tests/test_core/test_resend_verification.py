@@ -5,11 +5,11 @@ existed the *only* way out was the single mail sent at signup, so a lost or
 expired (24h) link left the user permanently stuck.
 
 The subtle part is the failure mode. `EmailService._send` returns silently when
-SMTP is unconfigured (it logs "Would send email to...") and swallows every send
-exception, so a naive "resend" endpoint would answer 200 and tell the user to
-check their inbox for a message that was never going to arrive. `resend_verification`
-therefore returns whether the mail was actually handed off, and the route turns
-that into a 503.
+Resend is unconfigured (it logs "Would send email to...") and reports every send
+failure as False, so a naive "resend" endpoint would answer 200 and tell the user
+to check their inbox for a message that was never going to arrive.
+`resend_verification` therefore checks configuration before doing any work, and
+the route turns a missing configuration into a 503.
 """
 
 import pytest
@@ -92,7 +92,7 @@ class TestResendVerification:
         assert await svc.resend_verification(_User(is_verified=True)) is True
         assert sent == []
 
-    async def test_smtp_unconfigured_reports_failure_instead_of_silence(self, sent, monkeypatch):
+    async def test_email_unconfigured_reports_failure_instead_of_silence(self, sent, monkeypatch):
         """The bug this endpoint exists to avoid: a 200 and a phantom email."""
         monkeypatch.setattr(EmailService, "is_configured", classmethod(lambda cls: False))
         svc = _service()

@@ -155,11 +155,12 @@ class Settings(BaseSettings):
             object.__setattr__(self, "KAFKA_SSL_CA_PATH", tmp.name)
         return self
 
-    # --- SMTP (Email) ---
-    SMTP_HOST: str = ""
-    SMTP_PORT: int = 587
-    SMTP_USER: str = ""
-    SMTP_PASSWORD: str = ""
+    # --- Resend (Email) ---
+    # Render's free plan blocks outbound SMTP ports (25/465/587), so mail goes
+    # through Resend's HTTPS API on 443. FROM_EMAIL must be a verified Resend
+    # sender; a bad domain is rejected by the API and reported by _send().
+    RESEND_API_KEY: str = ""
+    RESEND_API_URL: str = "https://api.resend.com/emails"
     FROM_EMAIL: str = "noreply@linkforge.dev"
     FROM_NAME: str = "LinkForge"
     FRONTEND_URL: str = "http://localhost:3000"

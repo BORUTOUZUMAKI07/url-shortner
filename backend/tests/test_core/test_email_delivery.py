@@ -1,25 +1,22 @@
-"""Email delivery must fail fast, and never hang the request.
+"""Email delivery goes through Resend's HTTPS API and reports the truth.
 
-The reported symptom was a "Forgot password" button stuck on "Sending..."
-forever. Cause: `smtplib.SMTP(host, port)` was constructed with no timeout, so
-an unreachable or stalling SMTP server blocked the worker thread indefinitely
-and the HTTP request never completed. The frontend was reporting the truth - the
-response genuinely never arrived.
+Resend's documented request is POST /emails with `Authorization: Bearer ...`
+and a JSON body containing `from`, `to`, `subject`, and `html`. Direct HTTP
+callers should also send a User-Agent header.
 
-Note the shape of the old code that hid this: the exception handler caught
-everything and only logged. Even a *fast* failure produced "a reset link has
-been sent" and a dead inbox, so SMTP could be completely broken with no visible
-symptom anywhere except a log nobody reads.
+Source: https://resend.com/docs/api-reference/emails/send-email
+Source: https://resend.com/docs/dashboard/emails/custom-headers
+
+Callers rely on a boolean result: False means "no email was accepted", so the
+forgot-password audit trail can record a failure and an invite can be cancelled
+instead of returning a false "Invitation sent" success.
 """
 
-import asyncio
-import smtplib
-import threading
-
+import httpx
 import pytest
 
 from src.identity.services import email_service as email_module
-from src.identity.services.email_service import EmailService, normalize_smtp_password
+from src.identity.services.email_service import EmailService
 
 # conftest's autouse fixture makes mail *look* configured for the route tests.
 # Capture the real classmethod at import time (before that fixture runs) so this
@@ -45,174 +42,56 @@ def email_svc():
     saved = {
         k: getattr(EmailService, k)
         for k in (
-            "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD",
-            "FROM_EMAIL", "FROM_NAME", "SMTP_TIMEOUT_SECONDS",
+            "API_KEY", "API_URL", "FROM_EMAIL", "FROM_NAME",
+            "TIMEOUT_SECONDS",
         )
     }
     _Cfg(
         module,
-        SMTP_HOST="smtp.gmail.com", SMTP_PORT=587,
-        SMTP_USER="me@gmail.com", SMTP_PASSWORD="abcd efgh ijkl mnop",
-        FROM_EMAIL="me@gmail.com", FROM_NAME="LinkForge",
-        SMTP_TIMEOUT_SECONDS=0.25,
+        API_KEY="re_test_key",
+        API_URL="https://api.resend.com/emails",
+        FROM_EMAIL="sender@example.com",
+        FROM_NAME="LinkForge",
+        TIMEOUT_SECONDS=0.25,
     )
     yield module
     _Cfg(module, **saved)
 
 
-class TestPasswordIsSanitised:
-    def test_spaces_are_stripped(self):
-        """Gmail displays app passwords in 4-char groups; pasted verbatim the
-        spaces make server.login() fail with 535 - silently, previously."""
-        assert normalize_smtp_password("abcd efgh ijkl mnop") == "abcdefghijklmnop"
+class _Response:
+    def __init__(self, status_code=200, text='{"id":"email_123"}'):
+        self.status_code = status_code
+        self.text = text
 
-    def test_already_clean_value_is_unchanged(self):
-        assert normalize_smtp_password("abcdefghijklmnop") == "abcdefghijklmnop"
-
-    def test_is_configured_ignores_whitespace_only(self, email_svc):
-        EmailService.SMTP_PASSWORD = "   "
-        assert _REAL_IS_CONFIGURED() is False
-
-    def test_is_configured_requires_all_three(self, email_svc):
-        EmailService.SMTP_HOST = ""
-        assert _REAL_IS_CONFIGURED() is False
-        EmailService.SMTP_HOST = "smtp.gmail.com"
-        EmailService.SMTP_USER = ""
-        assert _REAL_IS_CONFIGURED() is False
+    @property
+    def is_success(self):
+        return 200 <= self.status_code < 300
 
 
-class TestConstructorGetsATimeout:
-    def test_timeout_is_passed_to_smtplib(self, email_svc, monkeypatch):
-        """A blackholed connection hangs the thread if the socket has no
-        timeout. This is the actual fix for the stuck spinner."""
-        seen = {}
+def _fake_client(monkeypatch, module, response=None, error=None):
+    """Install an AsyncClient double and return the list of created clients."""
+    clients = []
 
-        class _SMTP:
-            def __init__(self, host, port, timeout=None):
-                seen.update(host=host, port=port, timeout=timeout)
+    class _Client:
+        def __init__(self, *, timeout):
+            self.timeout = timeout
+            self.requests = []
+            clients.append(self)
 
-            def __enter__(self):
-                return self
+        async def __aenter__(self):
+            return self
 
-            def __exit__(self, *a):
-                return False
+        async def __aexit__(self, *args):
+            return False
 
-            def ehlo(self):
-                return 250, b"ok"
+        async def post(self, url, *, json, headers):
+            self.requests.append({"url": url, "json": json, "headers": headers})
+            if error is not None:
+                raise error
+            return response if response is not None else _Response()
 
-            def starttls(self):
-                return 220, b"ready"
-
-            def login(self, user, password):
-                # Asserted rather than recorded: what reaches the wire must be
-                # the sanitised value, whatever the class attribute holds.
-                seen["password"] = normalize_smtp_password(password)
-                return 235, b"ok"
-
-            def sendmail(self, frm, to, body):
-                seen["sent_to"] = to
-                return {}
-
-        monkeypatch.setattr(email_svc.smtplib, "SMTP", _SMTP)
-        accepted = EmailService._send_sync("x@example.com", "Subject", "<p>hi</p>", _FakeLogger())
-
-        assert accepted is True  # callers must be able to tell it went out
-        assert seen["timeout"] == 0.25
-        assert seen["password"] == "abcdefghijklmnop"
-        assert seen["sent_to"] == ["x@example.com"]
-
-
-class TestNeverHangs:
-    async def test_a_stalled_smtp_server_times_out(self, email_svc, monkeypatch):
-        """The regression test for the reported bug.
-
-        The stall is released via an Event rather than a sleep: asyncio.to_thread
-        cannot cancel a running thread, so a sleeping one would keep the default
-        executor busy and `asyncio.run` would block on it during teardown - the
-        test would pass and still take 30s.
-        """
-        release = threading.Event()
-
-        class _Stalled:
-            def __init__(self, *a, **k):
-                pass
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-            def ehlo(self):
-                # A server that accepts the connection then says nothing.
-                release.wait(30)
-
-            def starttls(self):
-                pass
-
-            def login(self, *a):
-                pass
-
-            def sendmail(self, *a):
-                pass
-
-        monkeypatch.setattr(email_svc.smtplib, "SMTP", _Stalled)
-
-        try:
-            # Must return promptly rather than blocking for the full 30s, and
-            # must report failure rather than an ambiguous "no exception".
-            result = await asyncio.wait_for(
-                EmailService._send("x@example.com", "Subject", "<p>hi</p>"),
-                timeout=3.0,
-            )
-            assert result is False
-        finally:
-            release.set()
-
-    async def test_a_fast_failure_still_returns_promptly(self, email_svc, monkeypatch):
-        """535 bad credentials: the old code logged it and pretended success.
-        It must at least return, so the UI does not spin forever."""
-
-        class _Reject:
-            def __init__(self, *a, **k):
-                pass
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-            def ehlo(self):
-                return 250, b"ok"
-
-            def starttls(self):
-                return 220, b"ready"
-
-            def login(self, *a):
-                raise smtplib.SMTPAuthenticationError(535, b"bad credentials")
-
-            def sendmail(self, *a):
-                return {}
-
-        monkeypatch.setattr(email_svc.smtplib, "SMTP", _Reject)
-
-        result = await asyncio.wait_for(
-            EmailService._send("x@example.com", "Subject", "<p>hi</p>"),
-            timeout=3.0,
-        )
-        assert result is False
-
-    async def test_unconfigured_smtp_does_not_attempt_a_connection(self, email_svc, monkeypatch):
-        """Must short-circuit before any socket work."""
-        EmailService.SMTP_HOST = ""
-        monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
-
-        def _boom(*a, **k):
-            raise AssertionError("must not open a connection when unconfigured")
-
-        monkeypatch.setattr(email_svc.smtplib, "SMTP", _boom)
-        assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False
+    monkeypatch.setattr(module.httpx, "AsyncClient", _Client)
+    return clients
 
 
 class _FakeLogger:
@@ -225,3 +104,99 @@ class _FakeLogger:
 
     def info(self, msg, *a):
         self.infos.append(msg)
+
+
+class TestConfiguration:
+    def test_is_configured_requires_api_key(self, email_svc, monkeypatch):
+        monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
+        EmailService.API_KEY = ""
+        assert _REAL_IS_CONFIGURED() is False
+
+        EmailService.API_KEY = "   "
+        assert _REAL_IS_CONFIGURED() is False
+
+        EmailService.API_KEY = "re_test_key"
+        assert _REAL_IS_CONFIGURED() is True
+
+    def test_is_configured_requires_from_address(self, email_svc, monkeypatch):
+        monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
+        EmailService.FROM_EMAIL = "   "
+        assert _REAL_IS_CONFIGURED() is False
+
+
+class TestResendRequest:
+    async def test_send_posts_documented_payload(self, email_svc, monkeypatch):
+        """The request must match Resend's documented /emails contract."""
+        clients = _fake_client(monkeypatch, email_svc)
+
+        accepted = await EmailService._send("x@example.com", "Subject", "<p>hi</p>")
+
+        assert accepted is True
+        assert len(clients) == 1
+        assert clients[0].timeout == 0.25
+        assert len(clients[0].requests) == 1
+        request = clients[0].requests[0]
+        assert request["url"] == "https://api.resend.com/emails"
+        assert request["json"] == {
+            "from": "LinkForge <sender@example.com>",
+            "to": ["x@example.com"],
+            "subject": "Subject",
+            "html": "<p>hi</p>",
+        }
+        assert request["headers"]["Authorization"] == "Bearer re_test_key"
+        assert request["headers"]["Content-Type"] == "application/json"
+        assert request["headers"]["User-Agent"]
+
+    async def test_rejected_response_returns_false_without_logging_the_key(
+        self, email_svc, monkeypatch
+    ):
+        """A 401 must not be mistaken for success, and the key stays out of logs."""
+        clients = _fake_client(
+            monkeypatch, email_svc,
+            response=_Response(401, '{"name":"validation_error","message":"bad key"}'),
+        )
+        logger = _FakeLogger()
+        monkeypatch.setattr(email_module, "get_logger", lambda name: logger)
+
+        assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False
+        assert len(clients) == 1
+        assert any("401" in error for error in logger.errors)
+        assert not any("re_test_key" in error for error in logger.errors)
+
+
+class TestNeverHangs:
+    async def test_timeout_returns_false(self, email_svc, monkeypatch):
+        """A stalled HTTPS call must end at the configured deadline."""
+        _fake_client(
+            monkeypatch, email_svc,
+            error=httpx.TimeoutException("timed out"),
+        )
+
+        result = await EmailService._send("x@example.com", "Subject", "<p>hi</p>")
+
+        assert result is False
+
+    async def test_network_failure_returns_false(self, email_svc, monkeypatch):
+        """An unreachable API is a failed send, never a silent success."""
+        _fake_client(
+            monkeypatch, email_svc,
+            error=httpx.ConnectError("network is unreachable"),
+        )
+
+        result = await EmailService._send("x@example.com", "Subject", "<p>hi</p>")
+
+        assert result is False
+
+    async def test_unconfigured_key_does_not_make_a_request(
+        self, email_svc, monkeypatch
+    ):
+        """Must short-circuit before touching the network."""
+        EmailService.API_KEY = ""
+        monkeypatch.setattr(EmailService, "is_configured", _REAL_IS_CONFIGURED)
+
+        def _boom(*args, **kwargs):
+            raise AssertionError("must not open a client when unconfigured")
+
+        monkeypatch.setattr(email_module.httpx, "AsyncClient", _boom)
+
+        assert await EmailService._send("x@example.com", "Subject", "<p>hi</p>") is False

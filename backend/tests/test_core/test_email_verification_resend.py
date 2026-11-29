@@ -116,7 +116,7 @@ class TestResendVerificationForEmail:
         assert result is True
         send.assert_not_awaited()
 
-    async def test_smtp_unconfigured_signals_failure(self):
+    async def test_email_unconfigured_signals_failure(self):
         # The only honest answer when mail cannot go out is "this server cannot
         # send mail" — a 503 the frontend can show instead of the default
         # "check your inbox" that would promise a mail that can never arrive
@@ -125,7 +125,7 @@ class TestResendVerificationForEmail:
             result = await _svc(FakeUser()).resend_verification_for_email("unverified@example.com")
         assert result is False
 
-    async def test_smtp_configured_emails_once_with_token(self):
+    async def test_email_configured_emails_once_with_token(self):
         send = AsyncMock()
         with patch("src.identity.services.auth_service.EmailService.is_configured", return_value=True), \
              patch("src.identity.services.auth_service.EmailService.send_verification_email", send):

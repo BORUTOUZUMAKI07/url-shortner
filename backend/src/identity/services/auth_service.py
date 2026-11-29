@@ -587,11 +587,10 @@ class AuthService:
         sent at signup: lose it, or let the 24h token lapse, and the profile page
         shows "Email not verified" permanently with no way out.
 
-        Returns False when the server has no SMTP configured, so the caller can
-        say so instead of pretending a mail is on its way. `EmailService._send`
-        swallows a missing configuration (it just logs "Would send email to...")
-        *and* every send failure, so without this signal the user is told to
-        "check your inbox" for a message that will never arrive anywhere.
+        Returns False when the server has no Resend configuration, so the caller
+        can say so instead of pretending a mail is on its way. Without this
+        signal the user is told to "check your inbox" for a message that will
+        never arrive anywhere.
         """
         if user.is_verified:
             return True  # nothing left to confirm; stay quiet, not an error
@@ -601,7 +600,7 @@ class AuthService:
                 action="verification_resend_unavailable",
                 resource_type="user",
                 resource_id=user.id,
-                after={"reason": "smtp_not_configured"},
+                after={"reason": "email_not_configured"},
             )
             return False
         token = create_email_verification_token(user.email)
@@ -628,7 +627,7 @@ class AuthService:
 
         Same anti-enumeration contract as forgot_password: an unknown address
         and a verified address answer identically, and the caller cannot learn
-        whether a row exists. Only the SMTP-unconfigured case is surfaced
+        whether a row exists. Only the email-unconfigured case is surfaced
         (returning False), because that is a server fault the user cannot fix by
         retrying — the 503 tells them to contact the administrator.
         """
@@ -649,7 +648,7 @@ class AuthService:
                 action="verification_resend_unavailable",
                 resource_type="user",
                 resource_id=user.id,
-                after={"reason": "smtp_not_configured"},
+                after={"reason": "email_not_configured"},
             )
             return False
         token = create_email_verification_token(user.email)
