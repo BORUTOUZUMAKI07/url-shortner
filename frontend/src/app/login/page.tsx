@@ -10,6 +10,7 @@ import { auth, getErrorMessage } from "@/lib/api"
 import { useQueryClient } from "@tanstack/react-query"
 import { loginSchema, type LoginFormData } from "@/lib/schemas"
 import { motion } from "motion/react"
+import { Eye, EyeOff } from "lucide-react"
 
 function LoginForm() {
   const router = useRouter()
@@ -32,6 +33,7 @@ function LoginForm() {
   const [twoFactorCode, setTwoFactorCode] = useState("")
   const [twoFactorError, setTwoFactorError] = useState("")
   const [twoFactorSubmitting, setTwoFactorSubmitting] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   // OAuth providers the backend reports as fully configured (id AND secret).
   // null = check still in flight; [] = none configured. The server is the only
   // source of truth — see auth.is_configured() requiring the secret too.
@@ -229,9 +231,19 @@ function LoginForm() {
             {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>}
           </div>
 
-          <div>
-            <input type="password" placeholder="Password" {...register("password")}
-              className="w-full rounded-lg border border-stone-300 bg-stone-200/50 px-3 py-2.5 text-sm text-stone-900 placeholder-stone-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+          <div className="relative">
+            <input type={showPassword ? "text" : "password"} placeholder="Password" autoComplete="current-password" {...register("password")}
+              className="w-full rounded-lg border border-stone-300 bg-stone-200/50 px-3 py-2.5 pr-10 text-sm text-stone-900 placeholder-stone-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              title={showPassword ? "Hide password" : "Show password"}
+              className="absolute inset-y-0 right-0 flex items-center pr-3 text-stone-500 transition-colors hover:text-stone-900 focus:outline-none focus-visible:text-emerald-600"
+            >
+              {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+            </button>
             {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
           </div>
 

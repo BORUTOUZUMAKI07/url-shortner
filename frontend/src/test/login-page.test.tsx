@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, screen, waitFor } from "@/test/test-utils"
+import { fireEvent, render, screen, waitFor } from "@/test/test-utils"
 import LoginPage from "@/app/login/page"
 import { server } from "@/test/mocks/server"
 import { http, HttpResponse, delay } from "msw"
@@ -80,5 +80,39 @@ describe("LoginPage OAuth buttons", () => {
     expect(screen.queryByText("Or continue with")).toBeNull()
     expect(await screen.findByRole("button", { name: "Google" })).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
+  })
+})
+
+describe("LoginPage password visibility", () => {
+  it("masks the password by default and toggles it on demand", async () => {
+    server.use(
+      http.get(`${API}/auth/providers`, () =>
+        HttpResponse.json({ providers: [] })
+      )
+    )
+    render(<LoginPage />)
+    const password = screen.getByPlaceholderText("Password") as HTMLInputElement
+
+    expect(password.type).toBe("password")
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }))
+    expect(password.type).toBe("text")
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }))
+    expect(password.type).toBe("password")
+  })
+
+  it("keeps the typed value when the visibility is toggled", async () => {
+    server.use(
+      http.get(`${API}/auth/providers`, () =>
+        HttpResponse.json({ providers: [] })
+      )
+    )
+    render(<LoginPage />)
+    const password = screen.getByPlaceholderText("Password") as HTMLInputElement
+
+    fireEvent.change(password, { target: { value: "s3cret" } })
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }))
+    expect(password.value).toBe("s3cret")
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true")
   })
 })
