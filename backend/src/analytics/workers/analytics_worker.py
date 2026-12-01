@@ -11,6 +11,7 @@ from src.shared.core.click_event import ClickEvent
 from src.shared.core.config import settings
 from src.shared.core.database import AsyncSessionLocal
 from src.shared.core.geo_service import GeoService
+from src.shared.core.http_client import close_http_client, init_http_client
 from src.shared.core.metrics import record_analytics_event, record_kafka_consume, track_worker
 from src.shared.core.mongodb import init_mongodb
 from src.shared.events.kafka import publish_raw
@@ -65,16 +66,21 @@ async def consume_url_clicked_events():
     except Exception as e:
         logger.warning("MongoDB connection failed (analytics will retry): %s", str(e))
 
+    await init_http_client()
+
     kwargs_without_bootstrap = kwargs.copy()
     kwargs_without_bootstrap.pop('bootstrap_servers', None)
     pool = KafkaConnectionPool(settings.KAFKA_BOOTSTRAP_SERVERS, **kwargs_without_bootstrap)
     logger.info("Analytics Worker listening on 'url-clicked'...")
 
-    await pool.safe_consume(
-        topics=["url-clicked"],
-        callback=lambda msg, consumer: handle_analytics_message(msg, consumer, logger),
-        auto_commit=False
-    )
+    try:
+        await pool.safe_consume(
+            topics=["url-clicked"],
+            callback=lambda msg, consumer: handle_analytics_message(msg, consumer, logger),
+            auto_commit=False
+        )
+    finally:
+        await close_http_client()
 
 
 async def handle_analytics_message(msg, consumer, logger):

@@ -37,6 +37,7 @@ from src.links.routes import bulk, favorites, folders, redirect, tags, urls
 from src.shared import get_logger, setup_logging
 from src.shared.core.config import settings
 from src.shared.core.database import check_db_health, engine, init_db
+from src.shared.core.http_client import close_http_client, init_http_client
 from src.shared.core.mongodb import init_mongodb
 from src.shared.core.redis import init_redis, redis_client
 from src.shared.core.tracing import (
@@ -232,6 +233,8 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("Kafka connection failed (consumers will retry): %s", e)
 
+    await init_http_client()
+
     # Start background workers (skip if running them separately)
     if not os.environ.get("STANDALONE_WORKERS"):
         logger.info("Starting URL Shortener workers...")
@@ -257,6 +260,7 @@ async def lifespan(app: FastAPI):
         logger.info("Workers NOT started in backend (running separately)")
         yield
 
+    await close_http_client()
     await close_kafka()
     logger.info("Shutdown complete.")
 

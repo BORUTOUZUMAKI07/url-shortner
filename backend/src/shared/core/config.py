@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     RATE_LIMIT_USER_CAPACITY: int = 100
     RATE_LIMIT_USER_REFILL: float = 1.67
 
+    # --- Outbound HTTP client (shared httpx.AsyncClient) ---
+    HTTP_CLIENT_TIMEOUT_SECONDS: float = 10.0
+    HTTP_CLIENT_CONNECT_TIMEOUT_SECONDS: float = 5.0
+    HTTP_CLIENT_MAX_CONNECTIONS: int = 200
+    HTTP_CLIENT_MAX_KEEPALIVE_CONNECTIONS: int = 50
+    HTTP_CLIENT_KEEPALIVE_EXPIRY_SECONDS: float = 30.0
+
     # --- Kafka (Aiven with SSL, or local Docker plain-text) ---
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:29092"
     KAFKA_SASL_USERNAME: Optional[str] = None

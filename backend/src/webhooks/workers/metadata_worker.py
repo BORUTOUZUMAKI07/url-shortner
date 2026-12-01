@@ -8,6 +8,7 @@ from src.links.repositories.url_repository import URLRepository
 from src.shared import get_logger, setup_logging
 from src.shared.core.config import settings
 from src.shared.core.database import AsyncSessionLocal
+from src.shared.core.http_client import close_http_client, init_http_client
 from src.shared.core.metrics import record_kafka_consume, track_worker
 from src.shared.core.safe_url import safe_fetch
 from src.shared.events.kafka import publish_raw
@@ -88,16 +89,21 @@ async def consume_url_created():
     if settings.KAFKA_SSL_CA_PATH:
         kwargs["ssl_context"] = _make_sni_context(settings.KAFKA_BOOTSTRAP_SERVERS, settings.KAFKA_SSL_CA_PATH)
 
+    await init_http_client()
+
     kwargs_without_bootstrap = kwargs.copy()
     kwargs_without_bootstrap.pop('bootstrap_servers', None)
     pool = KafkaConnectionPool(settings.KAFKA_BOOTSTRAP_SERVERS, **kwargs_without_bootstrap)
     logger.info("Metadata Worker listening on 'url-created'...")
 
-    await pool.safe_consume(
-        topics=["url-created"],
-        callback=lambda msg, consumer: handle_metadata_message(msg, consumer, logger),
-        auto_commit=False
-    )
+    try:
+        await pool.safe_consume(
+            topics=["url-created"],
+            callback=lambda msg, consumer: handle_metadata_message(msg, consumer, logger),
+            auto_commit=False
+        )
+    finally:
+        await close_http_client()
 
 
 async def handle_metadata_message(msg, consumer, logger):

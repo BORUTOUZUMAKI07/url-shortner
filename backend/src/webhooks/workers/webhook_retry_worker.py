@@ -8,6 +8,7 @@ from sqlalchemy import select
 from src.analytics.models.dead_letter import DeadLetterEvent
 from src.shared import get_logger, setup_logging
 from src.shared.core.database import AsyncSessionLocal
+from src.shared.core.http_client import close_http_client, init_http_client
 from src.shared.core.metrics import track_worker
 from src.shared.core.redis import redis_client
 from src.shared.workers.shutdown import install_signal_handlers, wait_for_shutdown
@@ -187,16 +188,20 @@ async def start_worker():
     logger.info("Webhook Retry Worker started (max_retries=%d, base_delay=%ds, batch_limit=%d)",
                 MAX_RETRIES, BASE_DELAY, BATCH_LIMIT)
     install_signal_handlers()
+    await init_http_client()
 
-    while not await wait_for_shutdown():
-        try:
-            await retry_failed_events(logger)
-        except Exception as e:
-            logger.warning("Error in webhook retry loop: %s", str(e))
-        try:
-            await asyncio.wait_for(asyncio.shield(wait_for_shutdown()), timeout=60)
-        except asyncio.TimeoutError:
-            pass
+    try:
+        while not await wait_for_shutdown():
+            try:
+                await retry_failed_events(logger)
+            except Exception as e:
+                logger.warning("Error in webhook retry loop: %s", str(e))
+            try:
+                await asyncio.wait_for(asyncio.shield(wait_for_shutdown()), timeout=60)
+            except asyncio.TimeoutError:
+                pass
+    finally:
+        await close_http_client()
 
     logger.info("Webhook Retry Worker stopped")
 

@@ -15,6 +15,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from src.shared.core.http_client import get_http_client
+
 
 def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if ip.version == 6 and ip.ipv4_mapped:
@@ -109,40 +111,48 @@ async def safe_fetch(
     Redirects are followed manually (up to ``max_redirects``), re-validating
     each hop. Use :func:`safe_post` for deliveries; this mirrors httpx.get.
     """
+    existing = get_http_client()
+    owned = existing is None
+    client: httpx.AsyncClient = existing or httpx.AsyncClient(
+        timeout=timeout, verify=True, follow_redirects=False
+    )
+
     current = url
-    for _ in range(max_redirects + 1):
-        parts = urlsplit(current)
-        if parts.scheme not in ("http", "https") or not parts.hostname:
-            return None
-        ip = await _pick_public_address(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
-        if ip is None:
-            return None
-        pinned_url, host = _pin_url(current, ip)
-        req_headers = dict(headers or {})
-        req_headers.setdefault("Host", host)
-        try:
-            async with httpx.AsyncClient(
-                timeout=timeout,
-                verify=True,
-                http2=False,
-            ) as client:
+    try:
+        for _ in range(max_redirects + 1):
+            parts = urlsplit(current)
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                return None
+            ip = await _pick_public_address(
+                parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)
+            )
+            if ip is None:
+                return None
+            pinned_url, host = _pin_url(current, ip)
+            req_headers = dict(headers or {})
+            req_headers.setdefault("Host", host)
+            try:
                 # Pass the original hostname for SNI so TLS certificates validate.
                 resp = await client.get(
                     pinned_url,
                     headers=req_headers,
+                    timeout=timeout,
                     extensions={"sni_hostname": host},
                 )
-        except Exception:
-            return None
-        if resp.is_redirect:
-            location = resp.headers.get("location")
-            if not location:
-                return resp
-            base = resp.url
-            current = str(base.join(location))
-            continue
-        return resp
-    return None
+            except Exception:
+                return None
+            if resp.is_redirect:
+                location = resp.headers.get("location")
+                if not location:
+                    return resp
+                base = resp.url
+                current = str(base.join(location))
+                continue
+            return resp
+        return None
+    finally:
+        if owned:
+            await client.aclose()
 
 
 async def safe_post(
@@ -169,13 +179,22 @@ async def safe_post(
     pinned_url, host = _pin_url(url, ip)
     req_headers = dict(headers or {})
     req_headers.setdefault("Host", host)
+
+    existing = get_http_client()
+    owned = existing is None
+    client: httpx.AsyncClient = existing or httpx.AsyncClient(
+        timeout=timeout, verify=True, follow_redirects=False
+    )
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=True, http2=False) as client:
-            return await client.post(
-                pinned_url,
-                content=content,
-                headers=req_headers,
-                extensions={"sni_hostname": host},
-            )
+        return await client.post(
+            pinned_url,
+            content=content,
+            headers=req_headers,
+            timeout=timeout,
+            extensions={"sni_hostname": host},
+        )
     except Exception:
         return None
+    finally:
+        if owned:
+            await client.aclose()

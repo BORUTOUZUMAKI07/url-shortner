@@ -5,6 +5,7 @@ import json
 import httpx
 
 from src.shared.core.config import settings
+from src.shared.core.http_client import get_http_client
 from src.shared.core.redis import redis_client
 
 _COUNTRY_NAMES = {
@@ -54,11 +55,17 @@ class GeoService:
             url = f"https://ipinfo.io/{ip}"
             if settings.IPINFO_TOKEN:
                 url += f"?token={settings.IPINFO_TOKEN}"
-            async with httpx.AsyncClient(timeout=3.0) as client:
-                resp = await client.get(url)
+            existing = get_http_client()
+            owned = existing is None
+            client: httpx.AsyncClient = existing or httpx.AsyncClient(timeout=3.0)
+            try:
+                resp = await client.get(url, timeout=3.0)
                 if resp.status_code != 200:
                     return {"country": None, "city": None}
                 data = resp.json()
+            finally:
+                if owned:
+                    await client.aclose()
         except Exception:
             return {"country": None, "city": None}
 
