@@ -213,16 +213,17 @@ async def check_rate_limit(key: str, capacity: int, refill_rate_per_sec: float) 
     """Token-bucket check. Returns the bucket state so callers can emit
     Retry-After / RateLimit-* headers on a 429."""
     try:
-        now = time.time()
         result = await redis_client.eval(
             TOKEN_BUCKET_LUA,
             1,
             key,
             str(capacity),
             str(refill_rate_per_sec),
-            str(now),
-            "1"
+            "0",  # reserved (was client time); Lua uses Redis TIME
+            "1",
         )
+        if result is None:
+            return await _limiter.token_bucket(key, float(capacity), refill_rate_per_sec)
         # Redis serializes a Lua number with a fractional part as a bulk string
         # ("9.87") and an integral one as an integer (9) — parse both shapes.
         allowed = int(result[0])
