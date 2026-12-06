@@ -61,7 +61,8 @@ class AdminService:
             await self._assert_not_last_active_admin(user, acting_user_id or user_id)
         await self.user_repo.update(user_id, is_superadmin=not user.is_superadmin)
         updated = await self.user_repo.get(user_id)
-        assert updated is not None
+        if updated is None:
+            raise NotFoundError("User not found")
         return updated
 
     async def toggle_active(self, user_id: int, acting_user_id: int | None = None) -> User:
@@ -74,7 +75,8 @@ class AdminService:
             # A deactivated user must not keep an active session.
             await revoke_refresh_family(user_id)
         updated = await self.user_repo.get(user_id)
-        assert updated is not None
+        if updated is None:
+            raise NotFoundError("User not found")
         return updated
 
     async def delete_user(self, user_id: int, acting_user_id: int | None = None) -> str:

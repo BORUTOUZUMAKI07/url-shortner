@@ -191,7 +191,8 @@ class URLRepository(BaseRepository[URL]):
     async def next_short_code(self) -> str:
         result = await self.db.execute(text("SELECT nextval('url_short_code_seq')"))
         seq_value = result.scalar()
-        assert seq_value is not None
+        if seq_value is None:
+            raise RuntimeError("Failed to generate short code sequence value")
         return hashid_encode(seq_value, settings.SECRET_KEY)
 
     async def create_url(self, url: URL) -> URL:

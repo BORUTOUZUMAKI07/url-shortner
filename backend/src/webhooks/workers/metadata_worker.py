@@ -116,13 +116,10 @@ async def handle_metadata_message(msg, consumer, logger):
 
         short_code = event_data.get("short_code")
         original_url = event_data.get("original_url")
-        if not short_code or not original_url:
-            logger.warning("Missing short_code or original_url in event")
+        if not isinstance(short_code, str) or not isinstance(original_url, str) or not short_code or not original_url:
+            logger.warning("Missing or invalid short_code/original_url in event")
             await consumer.commit()
             return
-
-        assert isinstance(short_code, str)
-        assert isinstance(original_url, str)
         logger.info("Extracting metadata for %s (%s)", short_code, original_url)
         meta = await extract_metadata(original_url, logger)
 

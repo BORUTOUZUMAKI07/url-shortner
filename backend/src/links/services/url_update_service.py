@@ -123,7 +123,8 @@ class URLUpdateService:
         await self.url_repo.flush()
 
         refetched = await self.url_repo.get(url.id)
-        assert refetched is not None
+        if refetched is None:
+            raise URLNotFound()
         url = refetched
 
         after = {
@@ -158,7 +159,8 @@ class URLUpdateService:
         )
 
         result = await self.url_repo.get(url.id)
-        assert result is not None
+        if result is None:
+            raise URLNotFound()
         return result
 
     async def update_qr(self, id: int, qr_b64: str, user_id: int) -> None:

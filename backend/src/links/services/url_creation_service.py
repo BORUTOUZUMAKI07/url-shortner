@@ -159,8 +159,8 @@ class URLCreationService:
         except Exception:
             await self.url_repo.rollback()
             refetched = await self.url_repo.get(url.id)
-            assert refetched is not None
-            url = refetched
+            if refetched is not None:
+                url = refetched
 
         await self.webhooks.deliver_event(
             payload.workspace_id,
