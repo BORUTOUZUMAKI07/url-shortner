@@ -144,8 +144,11 @@ TOKEN_BUCKET_LUA = """
 local key = KEYS[1]
 local capacity = tonumber(ARGV[1])
 local refill_rate = tonumber(ARGV[2])
-local current_time = tonumber(ARGV[3])
 local requested = tonumber(ARGV[4] or 1)
+
+-- Use Redis server time to avoid cross-instance clock skew.
+local t = redis.call('TIME')
+local current_time = tonumber(t[1]) + (tonumber(t[2]) / 1000000)
 
 local bucket = redis.call('HMGET', key, 'tokens', 'last_updated')
 local tokens = tonumber(bucket[1])

@@ -254,7 +254,7 @@ class TestRateLimiter:
     async def test_rate_limit_pass_under_threshold(self):
         from src.webhooks.services.webhook_receiver_service import WebhookReceiverService
         mock_redis = AsyncMock()
-        mock_redis.incr.return_value = 1
+        mock_redis.eval.return_value = [1, 60]
 
         with patch("src.webhooks.services.webhook_receiver_service.redis_client", mock_redis):
             svc = WebhookReceiverService(AsyncMock(), AsyncMock(), AsyncMock())
@@ -265,7 +265,7 @@ class TestRateLimiter:
     async def test_rate_limit_reject_over_threshold(self):
         from src.webhooks.services.webhook_receiver_service import WebhookReceiverService
         mock_redis = AsyncMock()
-        mock_redis.incr.return_value = 101  # over limit
+        mock_redis.eval.return_value = [101, 12]  # over limit
 
         with patch("src.webhooks.services.webhook_receiver_service.redis_client", mock_redis):
             svc = WebhookReceiverService(AsyncMock(), AsyncMock(), AsyncMock())
@@ -276,7 +276,7 @@ class TestRateLimiter:
     async def test_rate_limit_fail_open_on_redis_error(self):
         from src.webhooks.services.webhook_receiver_service import WebhookReceiverService
         mock_redis = AsyncMock()
-        mock_redis.incr.side_effect = ConnectionError("redis down")
+        mock_redis.eval.side_effect = ConnectionError("redis down")
 
         with patch("src.webhooks.services.webhook_receiver_service.redis_client", mock_redis):
             svc = WebhookReceiverService(AsyncMock(), AsyncMock(), AsyncMock())

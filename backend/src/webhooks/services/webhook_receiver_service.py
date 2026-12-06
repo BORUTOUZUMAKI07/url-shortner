@@ -16,6 +16,18 @@ _RECEIVER_RATE_LIMIT_KEY = "webhook_receiver:rate"
 _RECEIVER_RATE_LIMIT = 100  # requests per minute per IP
 _RECEIVER_RATE_WINDOW = 60
 
+# Atomic fixed-window counter: increment and set TTL on first hit in one call.
+# This avoids the INCR+EXPIRE race where a crash between commands leaves a key
+# with no TTL (permanent lockout for that IP).
+_RECEIVER_RATE_LIMIT_LUA = """
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+local ttl = redis.call('TTL', KEYS[1])
+return {current, ttl}
+"""
+
 
 class WebhookReceiverService:
     def __init__(
@@ -33,9 +45,13 @@ class WebhookReceiverService:
             return True
         key = f"{_RECEIVER_RATE_LIMIT_KEY}:{source_ip}"
         try:
-            current: int = await redis_client.incr(key)  # type: ignore[assignment]
-            if current == 1:
-                await redis_client.expire(key, _RECEIVER_RATE_WINDOW)
+            result = await redis_client.eval(
+                _RECEIVER_RATE_LIMIT_LUA,
+                1,
+                key,
+                str(_RECEIVER_RATE_WINDOW),
+            )
+            current = int(result[0])
             return bool(current <= _RECEIVER_RATE_LIMIT)
         except Exception:
             return True  # fail-open if Redis is down
