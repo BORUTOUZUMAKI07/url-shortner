@@ -112,7 +112,7 @@ export default function URLsPage() {
                 {tagFilter} <X className="size-3" />
               </button>
             )}
-            <button onClick={clearFilters} className="ml-auto text-xs text-stone-500 hover:text-stone-600 transition-colors">
+            <button onClick={clearFilters} className="ml-auto text-xs text-stone-500 hover:text-stone-900 transition-colors">
               Clear all
             </button>
           </div>
@@ -167,7 +167,7 @@ export default function URLsPage() {
           ) : (
             <div className="divide-y divide-stone-200/50">
               {items.map((url) => (
-                <div key={url.id} className="group flex flex-col gap-2 px-6 py-3.5 transition-colors hover:bg-white/30 sm:flex-row sm:items-center sm:justify-between">
+                <div key={url.id} className="group flex flex-col gap-2 px-6 py-3.5 transition-colors hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <a href={buildShortUrl(url)} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-stone-900 hover:text-emerald-600 transition-colors">
@@ -175,8 +175,9 @@ export default function URLsPage() {
                       </a>
                       <button
                         onClick={() => { navigator.clipboard.writeText(buildShareableShortUrl(url)); toast.success("Short URL copied") }}
-                        className="rounded-md p-1 text-stone-400 hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors"
+                        className="rounded-md p-1 text-stone-500 hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors"
                         title="Copy short URL"
+                        aria-label={`Copy short URL for ${url.short_code}`}
                       >
                         <Copy className="size-3.5" />
                       </button>
@@ -199,16 +200,26 @@ export default function URLsPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    <button onClick={() => favoriteSet.has(url.id) ? removeFavorite.mutate(url.id) : addFavorite.mutate(url.id)} className={`rounded-md p-1.5 transition-colors ${favoriteSet.has(url.id) ? "text-red-600 hover:bg-red-500/10" : "text-stone-500 hover:text-red-600 hover:bg-red-500/10"}`}>
+                    <button
+                      onClick={() => favoriteSet.has(url.id) ? removeFavorite.mutate(url.id) : addFavorite.mutate(url.id)}
+                      className={`rounded-md p-1.5 transition-colors ${favoriteSet.has(url.id) ? "text-red-600 hover:bg-red-500/10" : "text-stone-500 hover:text-red-600 hover:bg-red-500/10"}`}
+                      aria-label={favoriteSet.has(url.id) ? `Remove ${url.short_code} from favorites` : `Add ${url.short_code} to favorites`}
+                      title={favoriteSet.has(url.id) ? "Remove from favorites" : "Add to favorites"}
+                    >
                       <Heart className={`size-3.5 ${favoriteSet.has(url.id) ? "fill-current" : ""}`} />
                     </button>
-                    <Link href={`/urls/${url.id}`} className="rounded-md p-1.5 text-stone-500 hover:text-stone-600 hover:bg-stone-200/50 transition-colors">
+                    <Link href={`/urls/${url.id}`} className="rounded-md p-1.5 text-stone-500 hover:text-stone-700 hover:bg-stone-200/50 transition-colors" aria-label={`Edit ${url.short_code}`} title="Edit link">
                       <ExternalLink className="size-3.5" />
                     </Link>
-                    <Link href={`/urls/${url.id}/analytics`} className="rounded-md p-1.5 text-stone-500 hover:text-stone-600 hover:bg-stone-200/50 transition-colors">
+                    <Link href={`/urls/${url.id}/analytics`} className="rounded-md p-1.5 text-stone-500 hover:text-stone-700 hover:bg-stone-200/50 transition-colors" aria-label={`View analytics for ${url.short_code}`} title="Analytics">
                       <BarChart3 className="size-3.5" />
                     </Link>
-                    <button onClick={() => deleteUrl.mutate(url.id)} className="rounded-md p-1.5 text-stone-500 hover:text-red-600 hover:bg-red-500/10 transition-colors">
+                    <button
+                      onClick={() => deleteUrl.mutate(url.id)}
+                      className="rounded-md p-1.5 text-stone-500 hover:text-red-600 hover:bg-red-500/10 transition-colors"
+                      aria-label={`Delete ${url.short_code}`}
+                      title="Delete link"
+                    >
                       <Trash2 className="size-3.5" />
                     </button>
                   </div>

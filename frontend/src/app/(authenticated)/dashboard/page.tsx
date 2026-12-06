@@ -126,11 +126,11 @@ export default function DashboardPage() {
             ) : (
               <div className="space-y-1">
                 {urlList.slice(0, 5).map((url) => (
-                  <div key={url.id} className="group flex items-center justify-between rounded-md border-l-2 border-transparent px-3 py-2.5 transition-colors hover:border-l-emerald-500/50">
+                  <div key={url.id} className="group flex items-center justify-between rounded-md border-l-2 border-transparent px-3 py-2.5 transition-colors hover:border-l-emerald-500/50 hover:bg-stone-50">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <a href={`/${url.short_code}`} target="_blank" className="text-sm font-medium text-stone-100 hover:text-emerald-600 transition-colors">
-                          {url.short_code} <ExternalLink className="inline size-3" />
+                        <a href={`/${url.short_code}`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-stone-900 underline-offset-2 hover:text-emerald-600 hover:underline transition-colors">
+                          {url.short_code} <ExternalLink className="inline size-3" aria-hidden="true" />
                         </a>
                         <Badge variant={url.status === "active" ? "success" : "secondary"} className="text-xs px-1.5 py-0">
                           {url.status}
@@ -141,9 +141,9 @@ export default function DashboardPage() {
                       </div>
                       <p className="mt-0.5 truncate text-xs text-stone-500">{url.original_url}</p>
                     </div>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1">
                       <Link href={`/urls/${url.id}/analytics`}>
-                        <Button variant="ghost" size="xs" className="text-stone-500 hover:text-emerald-600">
+                        <Button variant="ghost" size="xs" className="text-stone-500 hover:text-emerald-600" aria-label={`View analytics for ${url.short_code}`}>
                           <BarChart3 className="size-3.5" />
                         </Button>
                       </Link>

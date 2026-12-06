@@ -178,7 +178,7 @@ export default function Home() {
                 transition={{ duration: 0.5, delay: i * 0.1 }}
                 className="group relative overflow-hidden rounded-xl border border-stone-200 bg-white p-6 transition-all hover:-translate-y-1 hover:border-stone-300 hover:shadow-md"
               >
-                <span className="pointer-events-none absolute -right-2 -top-2 font-heading text-6xl font-semibold text-stone-100 transition-colors group-hover:text-stone-200">
+                <span className="pointer-events-none absolute -right-2 -top-2 font-heading text-6xl font-semibold text-stone-200/80 transition-colors group-hover:text-stone-300">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <div className={`relative mb-4 flex size-12 items-center justify-center rounded-lg ${i % 2 === 0 ? "bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500/15" : "bg-amber-500/10 text-amber-600 group-hover:bg-amber-500/15"} transition-colors`}>

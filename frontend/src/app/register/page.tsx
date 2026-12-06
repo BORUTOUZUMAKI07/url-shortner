@@ -10,11 +10,13 @@ import { BackgroundBeams } from "@/components/ui/background-beams"
 import { auth, getErrorMessage } from "@/lib/api"
 import { registerSchema, type RegisterFormData } from "@/lib/schemas"
 import { motion } from "motion/react"
-import { CheckCircle } from "lucide-react"
+import { CheckCircle, Eye, EyeOff } from "lucide-react"
 import { withAuthIntent } from "@/lib/auth-redirect"
 
 function RegisterForm() {
   const [success, setSuccess] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const searchParams = useSearchParams()
   // An invitee who needs an account must land back on the invite after
   // signing in. Both links carry the intent instead of hardcoding /login.
@@ -79,15 +81,33 @@ function RegisterForm() {
             {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>}
           </div>
 
-          <div>
-            <input type="password" placeholder="Password" {...register("password")}
-              className="w-full rounded-lg border border-stone-300 bg-stone-200/50 px-3 py-2.5 text-sm text-stone-900 placeholder-stone-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+          <div className="relative">
+            <input type={showPassword ? "text" : "password"} placeholder="Password" autoComplete="new-password" {...register("password")}
+              className="w-full rounded-lg border border-stone-300 bg-stone-200/50 px-3 py-2.5 pr-10 text-sm text-stone-900 placeholder-stone-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              className="absolute inset-y-0 right-0 flex items-center pr-3 text-stone-500 transition-colors hover:text-stone-900"
+            >
+              {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+            </button>
             {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
           </div>
 
-          <div>
-            <input type="password" placeholder="Confirm Password" {...register("confirmPassword")}
-              className="w-full rounded-lg border border-stone-300 bg-stone-200/50 px-3 py-2.5 text-sm text-stone-900 placeholder-stone-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+          <div className="relative">
+            <input type={showConfirmPassword ? "text" : "password"} placeholder="Confirm Password" autoComplete="new-password" {...register("confirmPassword")}
+              className="w-full rounded-lg border border-stone-300 bg-stone-200/50 px-3 py-2.5 pr-10 text-sm text-stone-900 placeholder-stone-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((v) => !v)}
+              aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+              aria-pressed={showConfirmPassword}
+              className="absolute inset-y-0 right-0 flex items-center pr-3 text-stone-500 transition-colors hover:text-stone-900"
+            >
+              {showConfirmPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+            </button>
             {errors.confirmPassword && <p className="mt-1 text-xs text-red-600">{errors.confirmPassword.message}</p>}
           </div>
 
@@ -101,11 +121,11 @@ function RegisterForm() {
           </p>
         </form>
 
-        <p className="text-center text-xs text-stone-400">
+        <p className="text-center text-xs text-stone-500">
           By creating an account, you agree to our{" "}
-          <span className="cursor-default hover:text-stone-500 transition-colors">Terms of Service</span>{" "}
+          <Link href="/terms-of-service" className="underline underline-offset-2 hover:text-stone-700 transition-colors">Terms of Service</Link>{" "}
           and{" "}
-          <span className="cursor-default hover:text-stone-500 transition-colors">Privacy Policy</span>
+          <Link href="/privacy-policy" className="underline underline-offset-2 hover:text-stone-700 transition-colors">Privacy Policy</Link>
         </p>
       </motion.div>
     </div>

@@ -39,6 +39,7 @@ function LoginForm() {
   // null = check still in flight; [] = none configured. The server is the only
   // source of truth — see auth.is_configured() requiring the secret too.
   const [oauthProviders, setOauthProviders] = useState<string[] | null>(null)
+  const sessionExpired = searchParams.get("expired") === "1"
 
   const redirectAfterLogin = useCallback(() => {
     const inviteToken = sessionStorage.getItem("invite_token")
@@ -111,7 +112,11 @@ function LoginForm() {
       auth.exchangeOauth(handoffCode)
         .then(({ user }) => queryClient.setQueryData(["me"], user))
         .then(redirectAfterLogin)
-        .catch(() => setError("root", { message: "OAuth login failed. Please try again." }))
+        .catch((err: unknown) =>
+          setError("root", {
+            message: getErrorMessage(err, "OAuth sign-in failed. Please try again."),
+          }),
+        )
       return
     }
     persistLoginDestination()
@@ -216,6 +221,12 @@ function LoginForm() {
         ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="glass mb-4 space-y-4 rounded-xl p-8 shadow-lg">
           <h1 className="text-center text-2xl font-heading font-semibold tracking-tight text-stone-900">Sign In</h1>
+
+          {sessionExpired && !errors.root && (
+            <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3">
+              <p className="text-center text-sm text-amber-800">Your session expired. Please sign in again.</p>
+            </div>
+          )}
 
           {errors.root && (
             <div className="rounded-lg bg-red-500/10 border border-red-500/20 px-4 py-3">
@@ -323,9 +334,9 @@ function LoginForm() {
 
         <p className="mt-6 text-center text-xs text-stone-500">
           By continuing, you agree to our{" "}
-          <span className="cursor-default hover:text-stone-600 transition-colors">Terms of Service</span>{" "}
+          <Link href="/terms-of-service" className="underline underline-offset-2 hover:text-stone-700 transition-colors">Terms of Service</Link>{" "}
           and{" "}
-          <span className="cursor-default hover:text-stone-600 transition-colors">Privacy Policy</span>
+          <Link href="/privacy-policy" className="underline underline-offset-2 hover:text-stone-700 transition-colors">Privacy Policy</Link>
         </p>
       </motion.div>
     </div>

@@ -58,7 +58,14 @@ async function handleUnauthorized() {
   // ?expired=1 tells the proxy middleware NOT to bounce /login back to
   // /dashboard when a stale-but-unexpired cookie is still present, which would
   // otherwise loop. The httpOnly cookie may not be removable from JS.
-  if (typeof window !== "undefined") window.location.href = "/login?expired=1"
+  if (typeof window !== "undefined") {
+    const path = window.location.pathname + window.location.search
+    const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"].some(
+      (p) => window.location.pathname === p || window.location.pathname.startsWith(p + "/"),
+    )
+    const redirect = !isAuthPage && path.startsWith("/") ? `&redirect=${encodeURIComponent(path)}` : ""
+    window.location.href = `/login?expired=1${redirect}`
+  }
   return false
 }
 
@@ -67,19 +74,33 @@ async function handleUnauthorized() {
  * Each of these can return 401 for a reason that a token refresh cannot fix,
  * and running recovery on them actively makes things worse:
  *
- *  - `/auth/oauth/exchange`: the one-time handoff code expired or was already
- *    redeemed. Recovery redirected to /login?expired=1, throwing away the code,
- *    the `redirect` deep link, and the page's own "OAuth login failed" message â€”
- *    which could never render, because the document was already navigating. The
- *    user got a blank sign-in form and no explanation. The code is consumed
- *    server-side, so it cannot be retried either; it has to be reported.
+ *  - `/auth/oauth/*`: the one-time handoff code expired or was already
+ *    redeemed, or the OAuth provider/init flow failed. Recovery would redirect to
+ *    /login?expired=1, throwing away the code, the `redirect` deep link, and the
+ *    page's own error message — which could never render because the document was
+ *    already navigating. The code is consumed server-side, so it cannot be retried.
+ *  - `/auth/providers`: public discovery endpoint; never a session signal.
+ *  - `/auth/forgot-password`, `/auth/reset-password`, `/auth/verify-email*`: public
+ *    auth flows; a 401 is an invalid/expired token, not a dead session.
+ *  - `/auth/2fa/verify`: challenge-token verification; 401 means bad/expired code.
  *  - `/profile/*`: a wrong `current_password`. The backend used to answer 401
  *    here, so the client refreshed, retried with the same wrong password, and
  *    reported "Session expired" instead of naming the bad field. (The backend
  *    now answers 400, so this is belt-and-braces, but the client must not
  *    depend on one endpoint's status code staying a certain value.)
  */
-const NON_SESSION_401 = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/oauth/exchange", "/profile/"]
+const NON_SESSION_401 = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/oauth/",
+  "/auth/providers",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/verify-email",
+  "/auth/2fa/verify",
+  "/profile/",
+]
 
 /** Pull the server's own message out of an error response. */
 async function errorFromResponse(res: Response, fallback: string): Promise<Error> {
