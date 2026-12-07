@@ -16,7 +16,7 @@ function isIosDevice() {
 }
 
 function getStandalone() {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   return (
     window.matchMedia("(display-mode: standalone)").matches ||
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true
@@ -24,7 +24,7 @@ function getStandalone() {
 }
 
 function subscribeStandalone(onStoreChange: () => void) {
-  if (typeof window === "undefined") return () => {};
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
   const media = window.matchMedia("(display-mode: standalone)");
   const handler = () => onStoreChange();
   media.addEventListener?.("change", handler);
