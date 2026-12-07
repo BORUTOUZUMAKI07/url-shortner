@@ -1,24 +1,33 @@
 # LinkForge
 
-URL shortener with workspaces, click analytics, QR codes, webhooks, API keys, and background workers.
+LinkForge is a full-stack URL shortener with workspaces, analytics, QR codes, webhooks, and API keys.
 
-## What It Does
+## Live Demo
 
-LinkForge creates short links and tracks clicks. Teams can organize links in workspaces, protect links with passwords or expiration dates, route iOS/Android traffic with device rules, and receive webhook events.
+- Frontend: `https://<your-vercel-domain>`
+- Backend API: `https://linkforge-backend-v46v.onrender.com`
+- Health check: `https://linkforge-backend-v46v.onrender.com/health`
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                         LinkForge                            │
-├─────────────────┬─────────────────┬─────────────────────────┤
-│  Shorten & Share│   Analyze      │   Automate               │
-│  • Custom codes │  • Live stats   │  • Webhooks              │
-│  • QR codes     │  • Timeseries   │  • API keys              │
-│  • Passwords    │  • UTM/referrer │  • Bulk CSV import       │
-│  • Expiration   │  • Device stats │  • Workspaces            │
-└─────────────────┴─────────────────┴─────────────────────────┘
-```
+> Replace the frontend URL with your deployed Vercel domain.
 
-## Architecture
+## Screenshots
+
+Add screenshots/GIFs before sharing:
+
+- `docs/screenshots/landing.png` - Landing page
+- `docs/screenshots/dashboard.png` - Dashboard / analytics
+- `docs/screenshots/create-link.png` - Create short link / QR
+- `docs/screenshots/workspace.png` - Workspace / webhooks / API keys
+
+## Engineering Highlights
+
+- **Auth and access control:** JWT access/refresh flow, Google/GitHub OAuth, email verification/password reset, 2FA, and workspace roles.
+- **Reliability and security:** Redis/Upstash-backed rate limiting with fallback, signed webhooks, input validation, and workspace RBAC.
+- **Backend architecture:** FastAPI service with PostgreSQL, Redis, Kafka/Mongo analytics components, and background workers.
+- **Product features:** Short links, custom aliases, QR codes, folders/tags, bulk operations, API keys, webhooks, and click analytics.
+- **Delivery:** GitHub Actions CI checks and hook-gated deploys to Render/Vercel, with tests and lint/type checks.
+
+## How It Works
 
 ```mermaid
 graph TB
@@ -28,117 +37,37 @@ graph TB
     end
 
     subgraph Edge [Edge]
-        CDN[Next.js Rewrites<br/>/api/* → Backend]
-    end
-
-    subgraph API [API Layer — FastAPI]
-        Routes[Route Handlers<br/>urls, auth, webhooks, admin]
-        MW[Middleware<br/>Rate limit, RBAC, security headers]
+        Render[Render<br/>Backend + Workers]
     end
 
     subgraph Data [Data Stores]
-        PG[(PostgreSQL<br/>Users, URLs, workspaces)]
-        MG[(MongoDB<br/>Click events)]
-        RD[(Redis<br/>Cache, rate limits,<br/>idempotency, quotas)]
+        PG[(PostgreSQL)]
+        MDB[(MongoDB)]
+        Redis[(Redis)]
     end
 
-    subgraph Bus [Event Bus — Kafka + Avro]
-        KC[Kafka Topics<br/>url-clicked, url-created, DLQ]
+    subgraph Events [Event Bus]
+        Kafka[Apache Kafka]
         SR[Schema Registry]
     end
 
-    subgraph Workers [Workers — 6 services]
-        WA[Analytics]
-        WM[Metadata]
-        WW[Webhook Click]
-        WR[Webhook Retry]
-        WDLQ[DLQ Replay]
-        WAgg[Aggregation<br/>+ Cleanup]
-    end
-
-    UI --> CDN
-    API --> CDN
-    CDN --> MW
-    MW --> Routes
-    Routes --> PG
-    Routes --> MG
-    Routes --> RD
-    Routes -.->|publish| KC
-    KC --> WA
-    KC --> WM
-    KC --> WW
-    WR --> RD
-    WDLQ --> KC
-    WAgg --> MG
-    WAgg --> PG
+    UI -->|REST API| Render
+    API --> Render
+    Render --> PG
+    Render --> MDB
+    Render --> Redis
+    Render --> Kafka
+    Kafka --> SR
+    Kafka -->|clicks, webhooks, metadata| Render
 ```
 
-## Data Flow
+### Request Flow (Short Link)
 
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant F as Frontend
-    participant B as Backend
-    participant PG as PostgreSQL
-    participant K as Kafka
-    participant W as Analytics Worker
-
-    U->>F: Paste long URL, click Shorten
-    F->>B: POST /api/v1/urls
-    B->>PG: INSERT url row, generate short code
-    PG-->>B: Return url record
-    B-->>F: { short_code, short_url }
-    F-->>U: Show short link + QR code
-
-    U->>F: Click short link
-    F->>B: GET /{short_code}
-    B->>RD: Check L1 cache + rate limit
-    B->>PG: Increment click counter
-    B-->>U: 302 Redirect to destination
-    B->>K: Publish url-clicked event (Avro)
-    K->>W: Consume event
-    W->>MG: Store click event in MongoDB
-    W->>PG: Update rollup summary
-```
-
-## Folder Structure
-
-```
-url-shortner/
-├── README.md
-├── backend/
-│   ├── src/
-│   │   ├── admin/          # Superadmin panel, audit logs
-│   │   ├── analytics/      # Click rollups, timeseries
-│   │   ├── identity/       # Auth, JWT, OAuth, sessions
-│   │   ├── links/          # URL CRUD, redirect, QR, A/B
-│   │   ├── shared/         # Config, security, middleware, events, workers
-│   │   ├── webhooks/       # Subscriptions, delivery, DLQ
-│   │   └── workspaces/     # Multi-tenant isolation, invites
-│   ├── alembic/            # DB migrations
-│   ├── scripts/            # Maintenance (e2e_server)
-│   ├── tests/              # Unit, route, core, event tests
-│   ├── render.yaml         # Render blueprint
-│   └── pyproject.toml      # Python deps (uv)
-├── frontend/
-│   ├── src/
-│   │   ├── app/            # Next.js App Router pages
-│   │   ├── components/     # UI + layout
-│   │   ├── lib/            # API client, schemas, utils
-│   │   ├── hooks/          # React Query, custom hooks
-│   │   ├── queries/        # TanStack Query keys
-│   │   └── store/          # Client state
-│   ├── test/               # Vitest + MSW
-│   ├── e2e/                # Playwright
-│   ├── next.config.ts      # Rewrites to backend
-│   └── package.json
-├── docker/
-│   └── docker-compose.yml  # Local Postgres, Mongo, Redis, Kafka
-├── docs/                   # Runbooks, SLO, alerting
-├── load-tests/             # Locust
-└── .github/workflows/      # CI/CD (lint, test, build, publish)
-```
+1. User creates a URL in the frontend.
+2. Backend validates input, stores the link in PostgreSQL, and returns the short code.
+3. A visit to `/{short_code}` resolves the link and applies rules (active/password/expiry/device routing).
+4. Click/analytics events are processed by backend workers/pipeline components.
+5. Dashboard reads aggregated analytics and link data through API endpoints.
 
 ## Tech Stack
 
@@ -149,104 +78,73 @@ url-shortner/
 | Databases | PostgreSQL, MongoDB, Redis |
 | Event Bus | Apache Kafka + Schema Registry (Avro) |
 | Auth | JWT (access/refresh), OAuth 2.0 (Google, GitHub), Argon2 |
-| Observability | OpenTelemetry → collector → metrics/traces/logs; `/metrics` |
-| CI/CD | GitHub Actions, GHCR image publishing |
+| Observability | OpenTelemetry + metrics/logging hooks |
+| CI/CD | GitHub Actions |
 | Deployment | Render (backend), Vercel (frontend) |
 
-## Features
+## Core Features
 
-### Core
-- **URL Shortening** — Custom aliases, auto-generated short codes (Base62)
-- **QR Codes** — Per-URL QR generation, bulk QR ZIP download
-- **Password Protection** — Gate access with a password
-- **One-Time URLs** — Self-destruct after first visit
-- **A/B Testing** — Device-specific redirects (iOS / Android / default)
-- **URL Expiration** — Auto-disable links at a set date/time
-- **Bulk Operations** — CSV import, bulk update/disable/delete, CSV/JSON export
+- URL shortening with custom aliases and generated codes
+- QR code generation
+- Password-protected, expiring, and device-targeted links
+- Workspaces, roles, invites, folders, and tags
+- API keys and signed webhooks
+- Click analytics (summary/timeseries/device/referrer/UTM views)
+- Bulk import/export/update operations
+- Admin panel and audit logs
 
-### Analytics
-- Click count, unique visitors, device/browser/OS breakdown
-- Geographic data (country, city), UTM campaign breakdown, referrer breakdown
-- Daily timeseries (up to 90 days)
-- Aggregated rollups updated every 60s by a dedicated worker
+## Project Structure
 
-### Teams & Collaboration
-- **Workspaces** — Multi-tenant isolation with CRUD
-- **Roles** — Admin / Editor / Viewer with RBAC enforcement
-- **Invites** — Email-based workspace invitations
-- **Folders & Tags** — Organize URLs within workspaces
-
-### Developer Tools
-- **API Keys** — Create, revoke, rotate with per-key quota tracking (Redis daily limits)
-- **Webhooks** — Subscribe to `url.clicked` events with HMAC-SHA256 signed delivery
-- **Webhook Receiver** — Ingest webhooks from external services, view event history
-
-### Admin
-- Superadmin panel — List users/workspaces/URLs, toggle superadmin, platform-wide stats
-- **Audit Logs** — Track all mutations by workspace, resource, or actor
-
-### Security
-- Argon2 password hashing
-- JWT access + refresh token pair with Redis blacklisting
-- Rate limiting — Token bucket (IP-level + user-level)
-- RBAC middleware — Write-permission enforcement
-- SSRF-safe outbound fetches (pinned public IP, no private/loopback/metadata IPs)
-
-## API Overview
-
-All routes live under `/api/v1/` — the only exception is the redirect at `GET /{short_code}`.
-
-| Resource | Key Endpoints |
-|---|---|
-| **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `POST /auth/oauth/{provider}` |
-| **URLs** | `GET/POST /urls`, `GET/PUT/DELETE /urls/{id}`, `GET /urls/{id}/qr` |
-| **Analytics** | `GET /analytics/{short_code}/summary`, `/timeseries`, `/devices`, `/utm`, `/referrers` |
-| **Workspaces** | `GET/POST /workspaces`, `POST /workspaces/{id}/invites`, `GET /workspaces/{id}/members` |
-| **Webhooks** | `POST/GET /webhooks/workspace/{ws_id}`, `POST /webhook-receiver` |
-| **API Keys** | `POST/GET /api-keys`, `DELETE /api-keys/{id}`, `POST /api-keys/{id}/rotate` |
-| **Bulk** | `POST /urls/bulk/create`, `GET /urls/bulk/export`, `GET /urls/bulk/qr` |
-| **Admin** | `POST /admin/seed` (bootstrap-token gated), `GET /admin/users`, `GET /admin/stats`, `PATCH /admin/users/{id}/toggle-superadmin` |
-
-Redirect: `GET /{short_code}` — 302 redirect with password protection, A/B testing, and device-specific URLs.
-
-Health: `GET /health` returns `{"status": "healthy", "database": true, "redis": true, "kafka": true}`.
+```text
+url-shortner/
+├── backend/                 # FastAPI backend, workers, tests
+├── frontend/                # Next.js frontend, tests, e2e
+├── docker/                  # Local data stores
+├── docs/                    # Runbooks, SLO, alerts, interview prep
+├── load-tests/              # Locust tests
+└── .github/workflows/       # CI/CD workflows
+```
 
 ## Local Development
 
 ### Prerequisites
-- Python 3.13+, Node.js 22+, [uv](https://docs.astral.sh/uv/), Docker (for data stores / testcontainers)
+
+- Python 3.13+
+- Node.js 22+
+- [uv](https://docs.astral.sh/uv/)
+- Docker (for local data stores/testcontainers)
 
 ### 1. Start data stores
+
 ```bash
 docker compose -f docker/docker-compose.yml up -d postgres mongodb redis
 ```
-Docker is only used for local development — production runs on Render/Vercel without it. For the full local event pipeline, also bring up `kafka` and `schema-registry` from the same file.
+
+For local event pipeline work, also start Kafka and Schema Registry from the same compose file.
 
 ### 2. Backend
+
 ```bash
 cd backend
 uv venv
 uv sync
-cp .env.example .env        # configure credentials
+cp .env.example .env
 uv run alembic upgrade head
 uv run uvicorn src.main:app --host 127.0.0.1 --port 8000
 ```
 
-Run the backend standalone (without embedded workers):
-```bash
-set STANDALONE_WORKERS=1
-uv run uvicorn src.main:app --host 127.0.0.1 --port 8000
-```
-
 ### 3. Frontend
+
 ```bash
 cd frontend
 npm ci
-npm run dev                 # http://localhost:3000
+npm run dev
 ```
-The frontend proxies `/api/*` and `/{short_code}` to the backend via Next.js rewrites.
 
-### 4. Workers (one terminal each)
+Frontend runs at `http://localhost:3000` and proxies API requests to the backend.
+
+### 4. Workers (optional, separate terminals)
+
 ```bash
 cd backend
 uv run python run_worker_analytics.py
@@ -257,69 +155,50 @@ uv run python run_worker_dlq_replay.py
 uv run python run_worker_aggregation.py
 ```
 
-### 5. Enable the admin panel
-Set `ADMIN_BOOTSTRAP_TOKEN` in `backend/.env` first (any random 32+ char string:
-`openssl rand -hex 32`). The endpoint is disabled with a 404 while empty, so a
-fresh database can't be claimed by the first account to register.
-```bash
-curl -X POST http://localhost:8000/api/v1/admin/seed \
-  -H "Authorization: Bearer <your-access-token>" \
-  -H "X-Admin-Bootstrap-Token: <ADMIN_BOOTSTRAP_TOKEN>"
-```
-The first superadmin can then access the Admin section in the sidebar. Once bootstrapped, a superadmin can promote others from the panel — the endpoint refuses to run a second time.
-
-Note: an admin cannot demote or deactivate themselves, and cannot remove the last remaining superadmin. Both would lock the platform out permanently.
-
 ## Environment Variables
 
-Copy `backend/.env.example` to `backend/.env` and fill in your values.
+Copy `backend/.env.example` to `backend/.env` and set values for your environment.
+
+Common variables:
 
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
-| `MONGODB_URI` / `MONGODB_DB` | MongoDB for click analytics |
-| `REDIS_URL` | Redis connection string (Upstash or plain) |
-| `KAFKA_BOOTSTRAP_SERVERS` | Kafka host:port |
-| `KAFKA_SASL_USERNAME` / `KAFKA_SASL_PASSWORD` | Kafka SASL credentials |
-| `KAFKA_SSL_CA_PATH` | Path to `ca.pem` (local); on Render use `KAFKA_SSL_CA` with cert contents |
-| `SCHEMA_REGISTRY_URL` | Schema registry URL |
-| `SECRET_KEY` | JWT signing key (`openssl rand -hex 32`) |
-| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth (login and Gmail API sending) |
-| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | GitHub OAuth |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_HEADERS` | OTLP collector endpoint (`http://localhost:4318` locally) |
-| `FRONTEND_URL` / `BACKEND_URL` | Public URLs for redirects / CORS |
-| `GMAIL_REFRESH_TOKEN` | Admin Gmail refresh token (`gmail.send`) used for verification/reset/invite email |
-| `FROM_EMAIL` / `FROM_NAME` | Gmail account or verified alias, and display name |
-| `ADMIN_BOOTSTRAP_TOKEN` | Admin panel bootstrap token |
+| `MONGODB_URI` / `MONGODB_DB` | MongoDB analytics storage |
+| `REDIS_URL` / Upstash vars | Redis / rate limiting |
+| `SECRET_KEY` | JWT signing key |
+| `GOOGLE_*` / `GITHUB_*` | OAuth credentials |
+| `GMAIL_*` / mail settings | Email delivery configuration |
+| `KAFKA_*` | Kafka/Schema Registry configuration |
 
-## Testing
+## Tests and Checks
 
-> Warning: Never run the full pytest suite against the production database. DB-backed tests truncate tables and require Docker testcontainers.
+### Backend
 
 ```bash
-# Backend — safe without Docker (unit tests only)
-cd backend && uv run pytest tests/test_core tests/test_events -q -o addopts=''
-
-# Backend — full suite with Docker testcontainers (Postgres/Mongo/Redis)
-cd backend && uv run pytest tests/ --use-testcontainers
-
-# Frontend
-cd frontend && npm run lint
-cd frontend && npm run test          # Vitest unit tests
-cd frontend && npm run test:e2e      # Playwright e2e tests
-cd frontend && npm run test:coverage # with coverage report
+cd backend
+uv run ruff check src tests
+uv run mypy src
+uv run pytest -q --use-testcontainers
 ```
 
-CI runs on every push to `main` (GitHub Actions): lint, tests, build, and Docker images published to GHCR.
+### Frontend
+
+```bash
+cd frontend
+npm run lint
+npm run test -- --run
+npm run build
+```
 
 ## Deployment
 
-### Backend — Render
-Deploys from the `backend/render.yaml` blueprint. Build: `pip install uv && uv sync --no-dev`. Start: migrations then `uv run uvicorn src.main:app --host 0.0.0.0 --port $PORT`. Workers run embedded in the web service.
+- **Frontend:** Vercel
+- **Backend/workers:** Render
+- **CI/CD:** GitHub Actions (`.github/workflows/ci.yml`, `.github/workflows/production-deploy.yml`)
 
-### Frontend — Vercel
-Auto-deploys from `main`. Server-side rewrites proxy `/r/:code` and `/api/v1/*` to the Render backend via `BACKEND_URL`.
+Production deploys are hook-gated through GitHub Actions. Configure required secrets in repository settings (do not commit secrets).
 
-## License
+## Resume / Interview Prep
 
-MIT
+See `docs/INTERVIEW_PREP.md` for resume bullets, a 30-second pitch, demo script, and interview talking points.
