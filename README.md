@@ -4,7 +4,7 @@ LinkForge is a full-stack URL shortener with workspaces, analytics, QR codes, we
 
 ## Live Demo
 
-- Frontend: `https://<your-vercel-domain>`
+- Frontend: `https://url-shortner-peay.vercel.app`
 - Backend API: `https://linkforge-backend-v46v.onrender.com`
 - Health check: `https://linkforge-backend-v46v.onrender.com/health`
 
@@ -12,12 +12,13 @@ LinkForge is a full-stack URL shortener with workspaces, analytics, QR codes, we
 
 ## Screenshots
 
-Add screenshots/GIFs before sharing:
+![Landing page](docs/screenshots/landing.png)
 
-- `docs/screenshots/landing.png` - Landing page
-- `docs/screenshots/dashboard.png` - Dashboard / analytics
-- `docs/screenshots/create-link.png` - Create short link / QR
-- `docs/screenshots/workspace.png` - Workspace / webhooks / API keys
+![Login page](docs/screenshots/login.png)
+
+![Register page](docs/screenshots/register.png)
+
+> Dashboard/workspace/analytics screenshots require a logged-in session; capture and add them before sharing if needed.
 
 ## Engineering Highlights
 
