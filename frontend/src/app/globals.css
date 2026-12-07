@@ -12,9 +12,12 @@
   --color-emerald-600: oklch(0.56 0.19 156);
   --color-emerald-700: oklch(0.47 0.17 154);
 
-  /* Slightly darker neutrals for better readability on light backgrounds. */
-  --color-stone-400: oklch(0.55 0.012 75);
-  --color-stone-500: oklch(0.45 0.012 75);
+  /* Darker neutrals for better readability on light backgrounds. */
+  --color-stone-300: oklch(0.62 0.01 75);
+  --color-stone-400: oklch(0.45 0.012 75);
+  --color-stone-500: oklch(0.34 0.012 75);
+  --color-stone-600: oklch(0.28 0.012 75);
+  --color-stone-700: oklch(0.22 0.012 75);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -71,7 +74,7 @@
   --secondary: oklch(0.96 0.006 90);
   --secondary-foreground: oklch(0.25 0.012 90);
   --muted: oklch(0.955 0.006 90);
-  --muted-foreground: oklch(0.4 0.012 90);
+  --muted-foreground: oklch(0.3 0.012 90);
   --accent: oklch(0.93 0.045 155);
   --accent-foreground: oklch(0.3 0.08 155);
   --destructive: oklch(0.577 0.245 27.325);
