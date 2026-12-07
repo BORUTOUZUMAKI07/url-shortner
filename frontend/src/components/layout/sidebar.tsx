@@ -14,6 +14,7 @@ import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { adminApi, auth, getErrorMessage } from "@/lib/api"
 import { useMe } from "@/queries"
+import { InstallAppButton } from "@/components/install-app-button"
 
 interface NavItem {
   href: string
@@ -178,6 +179,7 @@ export function Sidebar() {
             )}
           </>
         )}
+        <InstallAppButton className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-500/10" />
         <button
           onClick={handleLogout}
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-stone-500 transition-colors hover:text-red-600 hover:bg-red-500/10"

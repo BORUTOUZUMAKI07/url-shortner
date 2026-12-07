@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ArrowRight, Sparkles,
 } from "lucide-react"
+import { InstallAppButton } from "@/components/install-app-button"
 
 const features = [
   { icon: Link2, title: "Smart Links", desc: "Custom aliases, QR codes, and expiration controls for shared links." },
@@ -51,7 +52,8 @@ export default function Home() {
       <nav className="fixed top-0 z-50 w-full border-b border-stone-200/50 bg-stone-50/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
           <span className="text-xl font-heading font-semibold text-stone-900">LinkForge</span>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <InstallAppButton className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 transition-colors" />
             <Link href="/login" className="text-sm text-stone-500 hover:text-stone-900 transition-colors">Sign In</Link>
             <Link href="/register" className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 transition-colors">Get Started</Link>
           </div>
