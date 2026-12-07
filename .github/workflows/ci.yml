@@ -20,7 +20,7 @@ env:
   REGISTRY: ghcr.io
   # CI is not production. Without this the settings default ("production")
   # applies, which refuses to boot on a placeholder SECRET_KEY and would mark
-  # auth cookies Secure â€” breaking every plain-HTTP E2E request.
+  # auth cookies Secure, which breaks plain-HTTP E2E requests.
   ENVIRONMENT: "test"
   # PyJWT refuses an empty HMAC key. CI has no backend/.env, so set a
   # deterministic test key here as well as in tests/testcontainers.py.

@@ -1,4 +1,4 @@
-﻿---
+---
 # LinkForge Alerting Rules (New Relic)
 # These are intended to be imported into New Relic Alert Conditions/NRQL.
 # Values reflect SLOs in docs/slo.md and are tuned for a hobby deployment.

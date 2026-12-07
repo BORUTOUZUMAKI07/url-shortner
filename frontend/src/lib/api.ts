@@ -1,8 +1,8 @@
-﻿const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api/v1"
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api/v1"
 
 /** The backend's `limit` ceiling (`deps.py`: `Query(20, ge=1, le=100)`).
  *  Used as the default for list endpoints so a caller that omits `limit` gets
- *  everything a flat, unpaginated table can show â€” not the server's silent
+ *  everything a flat, unpaginated table can show - not the server's silent
  *  default of 20. */
 const MAX_LIST_LIMIT = 100
 
@@ -47,7 +47,7 @@ function tryRefresh(): Promise<boolean> {
  * The redirect below is what actually recovers the UX.
  */
 function clearTokens() {
-  // Intentionally empty â€” see above. Kept as the single call site so the
+  // Intentionally empty - see above. Kept as the single call site so the
   // explanation lives next to the call rather than being rediscovered.
 }
 
@@ -171,7 +171,7 @@ export interface RecoveryCodes { recovery_codes: string[] }
 export interface AccountExport { exported_at: string; profile: Record<string, unknown>; workspaces: Record<string, unknown>[]; links: Record<string, unknown>[]; api_keys: Record<string, unknown>[]; favorites: Record<string, unknown>[]; audit_retention_policy: Record<string, string> }
 /** Bulk create reports per-row failures alongside the success count.
  *  `errors` is one entry per rejected row (bad URL, duplicate alias, folder not
- *  in the workspace, ...) â€” omitting it reported a partial import as a clean
+ *  in the workspace, ...) - omitting it reported a partial import as a clean
  *  success. See `bulk_service.create`. */
 export interface BulkCreateResult {
   created: number
@@ -265,7 +265,7 @@ export const urls = {
     // Default to the server's maximum rather than letting it apply its own.
     //
     // The API's default `limit` is 20, and `if (params?.limit)` meant an
-    // omitted limit sent nothing at all â€” so the server's 20 applied silently.
+    // omitted limit sent nothing at all - so the server's 20 applied silently.
     // Every list view in the app renders one flat table with no pagination, so
     // a page asking for "this workspace's URLs" was getting the newest 20 and
     // presenting them as the whole set: the bulk Manage tab could not select
