@@ -1,10 +1,10 @@
 # LinkForge
 
-Enterprise-grade URL shortening platform with multi-tenant workspaces, real-time click analytics, QR codes, signed webhooks, API keys, and an event-driven worker architecture.
+URL shortener with workspaces, click analytics, QR codes, webhooks, API keys, and background workers.
 
 ## What It Does
 
-LinkForge turns long URLs into short, shareable codes — and tracks every click. Teams organize links in workspaces, protect them with passwords or expiration dates, route iOS/Android traffic differently via A/B device targeting, and stream click events to their own webhooks.
+LinkForge creates short links and tracks clicks. Teams can organize links in workspaces, protect links with passwords or expiration dates, route iOS/Android traffic with device rules, and receive webhook events.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
