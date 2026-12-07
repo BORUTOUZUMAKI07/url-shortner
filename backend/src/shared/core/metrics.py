@@ -65,7 +65,6 @@ class URLShortenerMetrics:
         """Initialize all metrics."""
         meter = metrics.get_meter("url-shortener")
 
-        # --- Counters ---
         self.http_requests_total = meter.create_counter(
             name="http_requests_total",
             description="Total HTTP requests",
@@ -120,7 +119,6 @@ class URLShortenerMetrics:
             unit="1",
         )
 
-        # --- Histograms ---
         self.http_request_duration_seconds = meter.create_histogram(
             name="http_request_duration_seconds",
             description="HTTP request duration in seconds",
@@ -145,7 +143,6 @@ class URLShortenerMetrics:
             unit="s",
         )
 
-        # --- Up/Down Counters (Gauges) ---
         self.active_workers = meter.create_up_down_counter(
             name="active_workers",
             description="Number of active worker processes",
@@ -317,7 +314,6 @@ def track_worker(func: _F) -> _F:
     return _wrapper  # type: ignore[return-value]
 
 
-# --- SQLAlchemy query-duration metrics -------------------------------------
 #
 # Wired from `shared.core.database` at engine creation, so the web process and
 # every worker get them. The app is async, so two executions can be in flight

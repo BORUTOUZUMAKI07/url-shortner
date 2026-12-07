@@ -97,7 +97,6 @@ class ProfileService:
     async def upload_avatar(self, user: User, avatar: str) -> None:
         await self.repo.update(user.id, avatar_url=avatar)
 
-    # --- 2FA / TOTP ---
 
     async def two_factor_status(self, user: User) -> dict:
         remaining = 0
@@ -197,7 +196,6 @@ class ProfileService:
         await self._audit.log(actor_id=fresh.id, action="2fa_recovery_codes_regenerated", resource_type="user", resource_id=fresh.id)
         return {"recovery_codes": recovery_codes}
 
-    # --- Account export / delete ---
 
     async def export_account(self, user: User) -> dict:
         if not self.db:

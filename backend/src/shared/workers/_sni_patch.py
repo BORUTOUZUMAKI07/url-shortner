@@ -41,9 +41,7 @@ def _make_sni_context(bootstrap_servers: str, cafile: str) -> ssl.SSLContext:
     return ctx
 
 
-# ---------------------------------------------------------------------------
 # Backward-compatible no-op.
-# ---------------------------------------------------------------------------
 _PATCHED = False
 
 

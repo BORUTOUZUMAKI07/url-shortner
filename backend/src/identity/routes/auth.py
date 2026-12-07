@@ -427,7 +427,6 @@ def _refresh_rejected_response() -> JSONResponse:
     return resp
 
 
-# --- Auth-path rate limits -------------------------------------------------
 # The global middleware only applies a blanket per-IP-per-path bucket sized for
 # normal API traffic (60 burst / 1 per sec). Credential endpoints need much
 # tighter budgets: a login bucket that refills at 1/s permits thousands of

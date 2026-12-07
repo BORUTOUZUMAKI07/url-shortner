@@ -13,9 +13,7 @@ from src.webhooks.models.webhook import Webhook
 from src.workspaces.models.workspace import Workspace
 from src.workspaces.models.workspace_member import MemberRole
 
-# ---------------------------------------------------------------------------
 # Generic repository interface
-# ---------------------------------------------------------------------------
 
 ModelType = TypeVar("ModelType", covariant=True)
 
@@ -46,9 +44,7 @@ class IRepository(Protocol[ModelType]):
         ...
 
 
-# ---------------------------------------------------------------------------
 # URL repository interface
-# ---------------------------------------------------------------------------
 
 @runtime_checkable
 class IURLRepository(Protocol):
@@ -137,9 +133,7 @@ class IURLRepository(Protocol):
         ...
 
 
-# ---------------------------------------------------------------------------
 # Workspace repository interface
-# ---------------------------------------------------------------------------
 
 @runtime_checkable
 class IWorkspaceRepository(Protocol):
@@ -171,9 +165,7 @@ class IWorkspaceRepository(Protocol):
         ...
 
 
-# ---------------------------------------------------------------------------
 # Webhook repository interface
-# ---------------------------------------------------------------------------
 
 @runtime_checkable
 class IWebhookRepository(Protocol):
@@ -197,9 +189,7 @@ class IWebhookRepository(Protocol):
         ...
 
 
-# ---------------------------------------------------------------------------
 # Service interfaces
-# ---------------------------------------------------------------------------
 
 @runtime_checkable
 class IURLCreationService(Protocol):

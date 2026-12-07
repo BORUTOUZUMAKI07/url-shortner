@@ -9,12 +9,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     PROJECT_NAME: str = "LinkForge URL Shortener"
 
-    # HTTP server defaults for the `python -m src.main` entrypoint. Render
-    # injects PORT; HOST stays 0.0.0.0 inside the container.
+    # Render injects PORT; HOST stays 0.0.0.0 inside the container.
     HOST: str = "0.0.0.0"  # nosec B104
     PORT: int = 8000
 
-    # --- PostgreSQL (Neon / Supabase / local Docker) ---
     DATABASE_URL: Optional[str] = None
     POSTGRES_USER: str = "linkforge_user"
     POSTGRES_PASSWORD: str = "linkforge_password"
@@ -50,29 +48,24 @@ class Settings(BaseSettings):
             return f"{base}{q}"
         return f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{db}"
 
-    # --- MongoDB (Atlas / Aiven) ---
     MONGODB_URI: str = "mongodb://admin:adminpassword@localhost:27017"
     MONGODB_DB: str = "linkforge_analytics"
 
-    # --- Redis (Upstash / Aiven / local Docker) ---
     REDIS_URL: str = "redis://localhost:6379"
     UPSTASH_REDIS_REST_URL: Optional[str] = None
     UPSTASH_REDIS_REST_TOKEN: Optional[str] = None
 
-    # --- Rate Limiting Tiers ---
     RATE_LIMIT_IP_CAPACITY: int = 60
     RATE_LIMIT_IP_REFILL: float = 1.0
     RATE_LIMIT_USER_CAPACITY: int = 100
     RATE_LIMIT_USER_REFILL: float = 1.67
 
-    # --- Outbound HTTP client (shared httpx.AsyncClient) ---
     HTTP_CLIENT_TIMEOUT_SECONDS: float = 10.0
     HTTP_CLIENT_CONNECT_TIMEOUT_SECONDS: float = 5.0
     HTTP_CLIENT_MAX_CONNECTIONS: int = 200
     HTTP_CLIENT_MAX_KEEPALIVE_CONNECTIONS: int = 50
     HTTP_CLIENT_KEEPALIVE_EXPIRY_SECONDS: float = 30.0
 
-    # --- Kafka (Aiven with SSL, or local Docker plain-text) ---
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:29092"
     KAFKA_SASL_USERNAME: Optional[str] = None
     KAFKA_SASL_PASSWORD: Optional[str] = None
@@ -162,7 +155,6 @@ class Settings(BaseSettings):
             object.__setattr__(self, "KAFKA_SSL_CA_PATH", tmp.name)
         return self
 
-    # --- Gmail API (Email) ---
     # Mail goes through Gmail's HTTPS API. The Google OAuth client id/secret
     # below are reused; GMAIL_REFRESH_TOKEN is a one-time admin grant scoped to
     # gmail.send. FROM_EMAIL must be that mailbox or a verified Gmail alias.
@@ -180,10 +172,8 @@ class Settings(BaseSettings):
     # deployed without a proxy so spoofed XFF values are ignored entirely.
     TRUST_PROXY: bool = True
 
-    # --- IP geolocation (ipinfo.io) ---
     IPINFO_TOKEN: str = ""
 
-    # --- JWT ---
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     # Token audience/issuer prevent a token minted for one service (or one
@@ -202,38 +192,31 @@ class Settings(BaseSettings):
     ACCESS_COOKIE_MAX_AGE: int = 604800  # 7 days
     REFRESH_COOKIE_MAX_AGE: int = 604800  # 7 days, matches REFRESH_TOKEN_EXPIRE_DAYS
 
-    # --- Admin bootstrap ---
     # POST /admin/seed promotes the caller to superadmin. It must NOT be open to
     # any authenticated user: on a fresh database the first person to register
     # would otherwise own the platform. Requires this shared secret, which only
     # the operator has. Empty (the default) disables the endpoint entirely.
     ADMIN_BOOTSTRAP_TOKEN: str = ""
 
-    # --- Email verification gate ---
     # OFF by default: is_verified is currently advisory only and turning the
     # gate on would lock out every account that registered before the check
     # existed. Flip to True once existing accounts have been verified.
     REQUIRE_EMAIL_VERIFICATION: bool = False
 
-    # --- Two-factor authentication (TOTP) ---
     TOTP_ISSUER: str = "LinkForge"
     TWO_FACTOR_CHALLENGE_TTL_SECONDS: int = 300
     TWO_FACTOR_RECOVERY_CODES: int = 8
 
-    # --- Webhook encryption (separate from JWT SECRET_KEY) ---
     WEBHOOK_SECRET_KEY: str = ""
 
-    # --- Google OAuth 2.0 ---
     GOOGLE_OAUTH_CLIENT_ID: Optional[str] = None
     GOOGLE_OAUTH_CLIENT_SECRET: Optional[str] = None
     GOOGLE_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/oauth/google/callback"
 
-    # --- GitHub OAuth 2.0 ---
     GITHUB_OAUTH_CLIENT_ID: Optional[str] = None
     GITHUB_OAUTH_CLIENT_SECRET: Optional[str] = None
     GITHUB_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/oauth/github/callback"
 
-    # --- Observability (3 layers: in-process → collector → New Relic) ---
     ENVIRONMENT: str = "production"
     # Layer-1 switch. When ON the app records metrics/traces/logs via the OTel
     # SDK and pushes OTLP at OTEL_EXPORTER_OTLP_ENDPOINT — normally the local
@@ -254,7 +237,6 @@ class Settings(BaseSettings):
     # Lower this only when pushing straight to a vendor with no collector.
     OTEL_TRACES_SAMPLE_RATIO: float = 1.0
 
-    # --- Log PII/secret redaction ---
     # Every log record is shipped off-box (OTLP → New Relic), so scrubbing
     # happens at the handler boundary rather than at each call site. Turn off
     # only if the regexes mangle something you genuinely need in the log stream.

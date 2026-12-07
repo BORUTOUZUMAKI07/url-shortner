@@ -19,9 +19,7 @@ from src.workspaces.repositories.workspace_repository import WorkspaceRepository
 logger = logging.getLogger("url-shortener")
 
 
-# ---------------------------------------------------------------------------
 # Encryption — dedicated key, not the JWT SECRET_KEY (#7)
-# ---------------------------------------------------------------------------
 def _fernet() -> Fernet:
     from src.shared.core.config import settings
     raw = settings.WEBHOOK_SECRET_KEY.encode()
@@ -39,15 +37,11 @@ def decrypt_secret(encrypted: str) -> str:
         return encrypted
 
 
-# ---------------------------------------------------------------------------
 # Concurrency semaphore (#1 — bounding background delivery parallelism)
-# ---------------------------------------------------------------------------
 _delivery_semaphore = asyncio.Semaphore(10)
 
 
-# ---------------------------------------------------------------------------
 # Per-endpoint circuit breaker (#8)
-# ---------------------------------------------------------------------------
 _CONSECUTIVE_FAILURES: dict[int, tuple[int, float]] = {}
 _CIRCUIT_OPEN_UNTIL: dict[int, float] = {}
 _MAX_CONSECUTIVE_FAILURES = 5
@@ -104,9 +98,7 @@ def _forget_webhook(webhook_id: int) -> None:
     _CIRCUIT_OPEN_UNTIL.pop(webhook_id, None)
 
 
-# ---------------------------------------------------------------------------
 # Shared delivery function — single implementation (#2)
-# ---------------------------------------------------------------------------
 async def deliver_single_webhook(
     webhook_id: int,
     url: str,
@@ -153,9 +145,7 @@ async def deliver_single_webhook(
         return False, None, str(e)
 
 
-# ---------------------------------------------------------------------------
 # Background delivery task (#1, #5 — off request path, DLQ-consistent)
-# ---------------------------------------------------------------------------
 async def _deliver_event_background(
     workspace_id: int,
     event_type: str,
@@ -191,9 +181,7 @@ async def _deliver_event_background(
                         workspace_id, event_type, e)
 
 
-# ---------------------------------------------------------------------------
 # WebhookService
-# ---------------------------------------------------------------------------
 class WebhookService:
     def __init__(self, repo: WebhookRepository, workspace_repo: WorkspaceRepository):
         self.repo = repo

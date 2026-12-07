@@ -6,7 +6,6 @@ import {
   apiKeysApi, webhooksApi, favoritesApi, auditApi,
 } from "@/lib/api"
 
-// --- Auth ---
 // The single source of truth for the current user — there is deliberately no
 // other copy (no zustand store; see AGENTS.md, "Frontend Batch 3").
 //
@@ -31,7 +30,6 @@ export function useMe() {
   })
 }
 
-// --- URLs ---
 export function useUrls(workspaceId: number | null, params?: { folder_id?: number; tag?: string; search?: string; status?: string; skip?: number; limit?: number }) {
   return useQuery({
     queryKey: ["urls", workspaceId, params],
@@ -71,7 +69,6 @@ export function useDeleteUrlMutation() {
   })
 }
 
-// --- Workspaces ---
 export function useWorkspaces() {
   return useQuery({
     queryKey: ["workspaces"],
@@ -87,7 +84,6 @@ export function useWorkspaceMembers(workspaceId: number | null) {
   })
 }
 
-// --- Folders ---
 export function useFolders(workspaceId: number | null) {
   return useQuery({
     queryKey: ["folders", workspaceId],
@@ -96,7 +92,6 @@ export function useFolders(workspaceId: number | null) {
   })
 }
 
-// --- Tags ---
 export function useTags(workspaceId: number | null) {
   return useQuery({
     queryKey: ["tags", workspaceId],
@@ -105,7 +100,6 @@ export function useTags(workspaceId: number | null) {
   })
 }
 
-// --- API Keys ---
 export function useApiKeys() {
   return useQuery({
     queryKey: ["api-keys"],
@@ -121,7 +115,6 @@ export function useCreateApiKeyMutation() {
   })
 }
 
-// --- Favorites ---
 export function useFavorites() {
   return useQuery({
     queryKey: ["favorites"],
@@ -147,7 +140,6 @@ export function useRemoveFavoriteMutation() {
   })
 }
 
-// --- Webhooks ---
 export function useWebhooks(workspaceId: number | null) {
   return useQuery({
     queryKey: ["webhooks", workspaceId],
@@ -156,7 +148,6 @@ export function useWebhooks(workspaceId: number | null) {
   })
 }
 
-// --- Audit Logs ---
 export function useAuditLogs(workspaceId: number | null, skip?: number, limit?: number) {
   return useQuery({
     queryKey: ["audit-logs", workspaceId, skip, limit],

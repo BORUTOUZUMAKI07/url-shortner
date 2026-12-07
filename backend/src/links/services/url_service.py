@@ -93,7 +93,6 @@ class URLService:
         """Set the QR code service (called by deps.py after construction)."""
         self._qr_service = qr_service
 
-    # ---- IPasswordService implementation (delegated by creation/update) ----
 
     async def hash(self, password: Optional[str]) -> Optional[str]:
         from src.shared.core.security import hash_password_async
@@ -102,12 +101,10 @@ class URLService:
             return None
         return await hash_password_async(password)
 
-    # ---- Creation ----
 
     async def create(self, payload: Any, user_id: int) -> URL:
         return await self._creation.create(payload, user_id)
 
-    # ---- Query ----
 
     async def list(self, workspace_id: int | None, user_id: int, **filters) -> dict:
         return await self._query.list(workspace_id, user_id, **filters)
@@ -115,7 +112,6 @@ class URLService:
     async def get(self, id: int, user_id: int) -> URL:
         return await self._query.get(id, user_id)
 
-    # ---- Update ----
 
     async def update(self, id: int, payload: Any, user_id: int) -> URL:
         return await self._update.update(id, payload, user_id)
@@ -128,7 +124,6 @@ class URLService:
             await self._query.get(id, user_id)
             await self._creation.url_repo.update(id, qr_code=qr_b64)
 
-    # ---- Deletion ----
 
     async def delete(self, id: int, user_id: int) -> None:
         await self._deletion.delete(id, user_id)
