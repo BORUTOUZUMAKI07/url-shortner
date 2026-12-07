@@ -6,21 +6,7 @@ import {
   apiKeysApi, webhooksApi, favoritesApi, auditApi,
 } from "@/lib/api"
 
-// The single source of truth for the current user — there is deliberately no
-// other copy (no zustand store; see AGENTS.md, "Frontend Batch 3").
-//
-// Reading: every component that needs the user calls useMe(). The layout's
-// <Sidebar /> mounts one per authenticated page, warming the shared ["me"]
-// entry, so each page's own useMe() reuses the same fetch.
-//
-// Writing: never mutate this hook's result by hand — write to the cache entry
-// instead, so every reader re-renders from one place:
-//   - new session (login / oauth handoff): `qc.setQueryData(["me"], user)`
-//   - user fields change (profile email/avatar): either
-//     `qc.setQueryData(["me"], { ...user, field: value })` (optimistic, from a
-//     mutation response) or `qc.invalidateQueries({ queryKey: ["me"] })`
-//     (refetch server truth — enable-admin uses this).
-//   - signed out: `qc.setQueryData(["me"], null)`.
+// Shared current-user query. Update ["me"] via cache writes/invalidation, not local copies.
 export function useMe() {
   return useQuery({
     queryKey: ["me"],
@@ -34,13 +20,7 @@ export function useUrls(workspaceId: number | null, params?: { folder_id?: numbe
   return useQuery({
     queryKey: ["urls", workspaceId, params],
     queryFn: () => urls.list(workspaceId, params),
-    // Hold the previous page's rows while the next one loads.
-    //
-    // `params` is part of the key, so changing a filter makes this a different
-    // query: with no placeholder, `data` is undefined for the new key and the
-    // list rendered its empty state — "No URLs found" plus a "create your first
-    // URL" call to action — for the duration of every request. The search box
-    // is debounced, so that flash happened on each pause in typing.
+    // Keep previous rows visible while a filter/search change loads.
     placeholderData: (prev) => prev,
   })
 }

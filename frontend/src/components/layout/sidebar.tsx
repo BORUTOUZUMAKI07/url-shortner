@@ -57,17 +57,14 @@ export function Sidebar() {
   const [seedingAdmin, setSeedingAdmin] = useState(false)
   const pathname = usePathname()
   const queryClient = useQueryClient()
-  // The shared ["me"] cache is the single source of truth for the current
-  // user; mounting this useMe() on every authenticated page also warms the
-  // cache for the page below (the layout renders this before the page).
+  // Shared ["me"] cache (also warms the page query).
   const { data: user } = useMe()
 
   async function handleSeedAdmin() {
     setSeedingAdmin(true)
     try {
       await adminApi.seed()
-      // The account just became a superadmin. Read it back from the server
-      // into the shared ["me"] cache rather than hand-editing a copy.
+      // Refresh shared ["me"] after role change.
       await queryClient.invalidateQueries({ queryKey: ["me"] })
       toast.success("Admin panel enabled")
     } catch (err: unknown) {
@@ -78,23 +75,11 @@ export function Sidebar() {
   }
 
   async function handleLogout() {
-    // Await the server call so the httpOnly cookies are actually cleared BEFORE
-    // navigating — otherwise the proxy middleware sees a still-valid cookie on
-    // /login and bounces back to /dashboard (infinite reload loop). Fire-and-
-    // forget navigation previously made this a race the loop always won.
+    // Wait for logout so auth cookies are cleared before navigation.
     try {
       await auth.logout()
     } catch {
-      // The cookies were NOT cleared. `auth.logout` throws on any non-2xx, not
-      // just an unreachable backend, and /auth/logout sits behind the global
-      // per-IP rate limiter — so a 429 or a 5xx landed here with the access
-      // token still valid.
-      //
-      // The old code swallowed that and navigated to a bare /login, which is
-      // exactly the bounce described above: the URL flickered to /login and the
-      // user landed back on the signed-in dashboard, with no error and no
-      // explanation. `expired=1` is the flag proxy.ts looks for to suppress that
-      // bounce, so the sign-in form is reachable either way.
+      // Cookies may still be valid (network/rate-limit/server error). Route via expired=1 to avoid bounce loops.
       toast.error("Could not reach the server to end your session. Sign-in will be required again.")
       queryClient.setQueryData(["me"], null)
       window.location.href = "/login?expired=1"

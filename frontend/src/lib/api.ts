@@ -1,18 +1,11 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api/v1"
 
-/** The backend's `limit` ceiling (`deps.py`: `Query(20, ge=1, le=100)`).
- *  Used as the default for list endpoints so a caller that omits `limit` gets
- *  everything a flat, unpaginated table can show - not the server's silent
- *  default of 20. */
+// Request enough rows for the current flat table views (backend max is 100).
 const MAX_LIST_LIMIT = 100
 
 let refreshPromise: Promise<boolean> | null = null
 
-// Single-flight: concurrent 401s (e.g. a burst of parallel dashboard queries
-// after the access token expires) share ONE refresh call instead of firing N
-// refreshes with the same refresh token. Without this, the backend's refresh
-// rotation + reuse detection would treat the duplicates as token replay and
-// revoke the session family.
+// Share one refresh request across concurrent 401s to avoid refresh-token replay.
 function tryRefresh(): Promise<boolean> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
@@ -31,33 +24,14 @@ function tryRefresh(): Promise<boolean> {
   return refreshPromise
 }
 
-/** The httpOnly auth cookies CANNOT be cleared from JavaScript.
- *
- * This used to write `document.cookie = "access_token=; max-age=0"` and the same
- * for `refresh_token`. That is a silent no-op: the backend sets both with
- * `httponly=True`, so the browser never exposes them to script and script cannot
- * delete them. The function looked like a safety net and was not one.
- *
- * Real clearing happens server-side, in three places:
- *   - `POST /auth/logout` deletes both cookies;
- *   - `POST /auth/refresh` deletes both when the token is rejected, so a dead
- *     refresh cookie stops being replayed for the rest of its max_age;
- *   - `proxy.ts` deletes the access token when it is expired or unparseable.
- *
- * The redirect below is what actually recovers the UX.
- */
-function clearTokens() {
-  // Intentionally empty - see above. Kept as the single call site so the
-  // explanation lives next to the call rather than being rediscovered.
-}
+// httpOnly auth cookies are cleared server-side; client-side cookie writes are ineffective.
+function clearTokens() {}
 
 async function handleUnauthorized() {
   const refreshed = await tryRefresh()
   if (refreshed) return true
   clearTokens()
-  // ?expired=1 tells the proxy middleware NOT to bounce /login back to
-  // /dashboard when a stale-but-unexpired cookie is still present, which would
-  // otherwise loop. The httpOnly cookie may not be removable from JS.
+  // Redirect with expired=1 so proxy/middleware doesn't bounce stale-cookie users back to /dashboard.
   if (typeof window !== "undefined") {
     const path = window.location.pathname + window.location.search
     const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"].some(
@@ -69,26 +43,7 @@ async function handleUnauthorized() {
   return false
 }
 
-/** Endpoints where a 401 is a legitimate ANSWER, not a dead session.
- *
- * Each of these can return 401 for a reason that a token refresh cannot fix,
- * and running recovery on them actively makes things worse:
- *
- *  - `/auth/oauth/*`: the one-time handoff code expired or was already
- *    redeemed, or the OAuth provider/init flow failed. Recovery would redirect to
- *    /login?expired=1, throwing away the code, the `redirect` deep link, and the
- *    page's own error message — which could never render because the document was
- *    already navigating. The code is consumed server-side, so it cannot be retried.
- *  - `/auth/providers`: public discovery endpoint; never a session signal.
- *  - `/auth/forgot-password`, `/auth/reset-password`, `/auth/verify-email*`: public
- *    auth flows; a 401 is an invalid/expired token, not a dead session.
- *  - `/auth/2fa/verify`: challenge-token verification; 401 means bad/expired code.
- *  - `/profile/*`: a wrong `current_password`. The backend used to answer 401
- *    here, so the client refreshed, retried with the same wrong password, and
- *    reported "Session expired" instead of naming the bad field. (The backend
- *    now answers 400, so this is belt-and-braces, but the client must not
- *    depend on one endpoint's status code staying a certain value.)
- */
+// 401s on these endpoints are expected auth failures, not expired sessions.
 const NON_SESSION_401 = [
   "/auth/login",
   "/auth/register",
