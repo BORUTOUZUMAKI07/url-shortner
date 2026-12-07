@@ -6,16 +6,16 @@ import { motion } from "motion/react"
 import {
   Link2, BarChart3, Users, Upload, Key, Shield,
   ChevronDown,
-  ArrowRight, Sparkles, Code,
+  ArrowRight, Sparkles,
 } from "lucide-react"
 
 const features = [
-  { icon: Link2, title: "Smart Links", desc: "Custom aliases, QR codes, and one-time URLs with expiration control." },
-  { icon: BarChart3, title: "Real-time Analytics", desc: "Track clicks, devices, browsers, and geography in beautiful dashboards." },
-  { icon: Users, title: "Team Workspaces", desc: "Collaborate with roles, folders, tags, and shared webhooks." },
-  { icon: Upload, title: "Bulk Operations", desc: "Create and export hundreds of URLs at once with CSV support." },
-  { icon: Key, title: "API-first", desc: "Full REST API with auto-generated keys and rate limiting." },
-  { icon: Shield, title: "Enterprise Grade", desc: "Kafka events, OpenTelemetry, Prometheus metrics, and Grafana dashboards." },
+  { icon: Link2, title: "Smart Links", desc: "Custom aliases, QR codes, and expiration controls for shared links." },
+  { icon: BarChart3, title: "Analytics", desc: "Track clicks, devices, browsers, and geography for your links." },
+  { icon: Users, title: "Team Workspaces", desc: "Organize links with workspaces, roles, folders, tags, and webhooks." },
+  { icon: Upload, title: "Bulk Operations", desc: "Create and manage links in bulk with CSV workflows." },
+  { icon: Key, title: "API Access", desc: "Use API keys to create and manage links programmatically." },
+  { icon: Shield, title: "Security Controls", desc: "Authentication, workspace permissions, and rate limiting built in." },
 ]
 
 
@@ -23,11 +23,10 @@ const features = [
 
 
 const faqs = [
-  { q: "How much does LinkForge cost?", a: "LinkForge is free — create unlimited short links, workspaces, QR codes, and more." },
-  { q: "Can I use my own domain?", a: "Yes — custom aliases and link domains are supported." },
-  { q: "How does team collaboration work?", a: "Create workspaces, invite team members, and manage roles and permissions." },
-  { q: "Is there an API?", a: "Yes, we have a full REST API with auto-generated API keys and rate limiting." },
-  { q: "What kind of analytics do you provide?", a: "Track clicks, devices, browsers, geographic locations, and referrer data in real-time." },
+  { q: "Can I create custom short links?", a: "Yes. You can set a custom alias when creating a link, subject to availability and validation rules." },
+  { q: "How does team collaboration work?", a: "Create workspaces, invite team members, and manage access with roles." },
+  { q: "Is there an API?", a: "Yes. You can generate API keys and use the API to manage links." },
+  { q: "What kind of analytics are available?", a: "You can view click, device, browser, location, and referrer data for your links." },
 ]
 
 function AnimatedSection({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -68,17 +67,17 @@ export default function Home() {
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-4 py-1.5 text-sm text-emerald-600">
               <Sparkles className="size-3.5" />
-              Enterprise-grade URL shortener
+              URL shortener for teams
             </div>
             <h1 className="mx-auto max-w-5xl text-5xl font-heading font-semibold leading-tight text-stone-900 sm:text-6xl md:text-7xl lg:text-8xl">
               Shorten. Track.
               <br />
               <span className="bg-gradient-to-r from-emerald-600 via-amber-600 to-emerald-700 bg-clip-text text-transparent">
-                Optimize.
+                Manage.
               </span>
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg text-stone-500 sm:text-xl">
-              Enterprise-grade URL shortener with real-time analytics, team collaboration, and full observability.
+              Create short links, track performance, and manage them with your team.
             </p>
             <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
               <Link href="/register" className="group flex h-12 w-44 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-medium text-white hover:bg-emerald-700 transition-colors">
@@ -226,14 +225,11 @@ export default function Home() {
               Ready to simplify your links?
             </h2>
             <p className="mx-auto mt-4 max-w-lg text-stone-500">
-              Join hundreds of teams already using LinkForge. Start free, no credit card required.
+              Create an account to start shortening and managing links.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
               <Link href="/register" className="flex h-12 w-44 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-medium text-white hover:bg-emerald-700 transition-colors">
-                Get Started Free <ArrowRight className="size-4" />
-              </Link>
-              <Link href="https://github.com/BORUTOUZUMAKI07/url-shortner" target="_blank" className="flex h-12 w-44 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white text-sm font-medium text-stone-600 hover:bg-stone-200 transition-colors">
-                <Code className="size-4" /> View on GitHub
+                Get Started <ArrowRight className="size-4" />
               </Link>
             </div>
           </AnimatedSection>
@@ -262,15 +258,9 @@ export default function Home() {
                 <li><Link href="/login" className="hover:text-stone-900 transition-colors">Dashboard</Link></li>
               </ul>
             </div>
-            <div>
-              <h4 className="mb-3 text-sm font-semibold text-stone-900">Resources</h4>
-              <ul className="space-y-2 text-sm text-stone-500">
-                <li><a href="https://github.com/BORUTOUZUMAKI07/url-shortner" target="_blank" className="hover:text-stone-900 transition-colors">GitHub</a></li>
-              </ul>
-            </div>
           </div>
           <div className="mt-12 border-t border-stone-200 pt-6 text-center text-sm text-stone-400">
-            LinkForge — Built with Next.js, FastAPI, and love.
+            LinkForge
           </div>
         </div>
       </footer>
