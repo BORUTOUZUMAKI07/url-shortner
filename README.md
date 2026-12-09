@@ -4,11 +4,10 @@ LinkForge is a full-stack URL shortener with workspaces, analytics, QR codes, we
 
 ## Live Demo
 
-- Frontend: `https://url-shortner-peay.vercel.app`
-- Backend API: `https://linkforge-backend-v46v.onrender.com`
-- Health check: `https://linkforge-backend-v46v.onrender.com/health`
-
-> Replace the frontend URL with your deployed Vercel domain.
+- Frontend: https://url-shortner-peay.vercel.app
+- Backend API: https://linkforge-backend-v46v.onrender.com
+- API docs (Swagger): https://linkforge-backend-v46v.onrender.com/docs
+- Health check: https://linkforge-backend-v46v.onrender.com/health
 
 ## Engineering Highlights
 
@@ -16,6 +15,7 @@ LinkForge is a full-stack URL shortener with workspaces, analytics, QR codes, we
 - **Reliability and security:** Redis/Upstash-backed rate limiting with fallback, signed webhooks, input validation, and workspace RBAC.
 - **Backend architecture:** FastAPI service with PostgreSQL, Redis, Kafka/Mongo analytics components, and background workers.
 - **Product features:** Short links, custom aliases, QR codes, folders/tags, bulk operations, API keys, webhooks, and click analytics.
+- **Frontend UX:** Responsive dashboard, PWA install support, and offline fallback for static app shell.
 - **Delivery:** GitHub Actions CI checks and hook-gated deploys to Render/Vercel, with tests and lint/type checks.
 
 ## How It Works
@@ -83,6 +83,16 @@ graph TB
 - Click analytics (summary/timeseries/device/referrer/UTM views)
 - Bulk import/export/update operations
 - Admin panel and audit logs
+- PWA install support and offline fallback page
+
+## API Overview
+
+- Base API: `/api/v1`
+- Redirect: `GET /{short_code}` (supports password/device/expiry rules)
+- Health: `GET /health` returns service/database/redis/kafka status
+- Docs: `/docs` (Swagger) and `/redoc`
+
+Main route groups include auth, URLs, analytics, workspaces, webhooks, API keys, bulk operations, and admin.
 
 ## Project Structure
 
@@ -145,6 +155,16 @@ uv run python run_worker_webhook_retry.py
 uv run python run_worker_dlq_replay.py
 uv run python run_worker_aggregation.py
 ```
+
+### 5. Admin panel (local/bootstrap)
+
+Set `ADMIN_BOOTSTRAP_TOKEN` in `backend/.env` (random 32+ char value). Then call:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/admin/seed   -H "Authorization: Bearer <your-access-token>"   -H "X-Admin-Bootstrap-Token: <ADMIN_BOOTSTRAP_TOKEN>"
+```
+
+The endpoint is intended for initial bootstrap only.
 
 ## Environment Variables
 
