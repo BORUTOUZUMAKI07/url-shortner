@@ -10,16 +10,6 @@ LinkForge is a full-stack URL shortener with workspaces, analytics, QR codes, we
 
 > Replace the frontend URL with your deployed Vercel domain.
 
-## Screenshots
-
-![Landing page](docs/screenshots/landing.png)
-
-![Login page](docs/screenshots/login.png)
-
-![Register page](docs/screenshots/register.png)
-
-> Dashboard/workspace/analytics screenshots require a logged-in session; capture and add them before sharing if needed.
-
 ## Engineering Highlights
 
 - **Auth and access control:** JWT access/refresh flow, Google/GitHub OAuth, email verification/password reset, 2FA, and workspace roles.
